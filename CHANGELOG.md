@@ -2,6 +2,11 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-11
+
+### Changed
+- Display human-readable Chinese labels for Linux process states (e.g. `休眠 (S)`, `运行中 (R)`) and physical memory (`物理内存 (MB)`) in the web UI and offline HTML report.
+
 ## [0.4.1] - 2026-12-11
 
 ### Changed

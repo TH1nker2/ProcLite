@@ -16,6 +16,19 @@
   };
 
   // ---------- helpers ----------
+  var STATE_LABELS = {
+    R: "运行中 (R)",
+    S: "休眠 (S)",
+    D: "不可中断 (D)",
+    Z: "僵尸 (Z)",
+    T: "已停止 (T)",
+    t: "调试暂停 (t)",
+    I: "空闲 (I)",
+    X: "已死亡 (X)",
+    x: "已死亡 (x)",
+    EXITED: "已退出"
+  };
+  function fmtState(s) { return STATE_LABELS[s] || s || "-"; }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -201,7 +214,7 @@
       return "<tr data-pid=\"" + p.pid + "\"" + active + ">" +
         '<td class="chk"><input type="checkbox" data-pid="' + p.pid + '"' + checked + "></td>" +
         '<td class="num">' + p.pid + '</td><td class="num">' + p.ppid + "</td>" +
-        "<td>" + prefixHtml + esc(p.name) + badgeHtml + "</td><td>" + esc(p.state) + "</td>" +
+        "<td>" + prefixHtml + esc(p.name) + badgeHtml + '</td><td title="内核状态码: ' + esc(p.state) + '">' + esc(fmtState(p.state)) + "</td>" +
         '<td class="num' + (p.cpu_percent >= 50 ? " hot" : "") + '">' + p.cpu_percent.toFixed(1) + cpuSubHtml + "</td>" +
         '<td class="num">' + p.rss_mb.toFixed(1) + rssSubHtml + '</td><td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
         '<td class="num">' + p.threads + '</td><td class="cmd" title="' + esc(cmd) + '">' + esc(cmd) + "</td></tr>";
@@ -265,11 +278,11 @@
     var rate = function (v) { return fmtBytes(v) + "/s"; };
     var items = [
       ["PID / PPID", d.pid + " / " + d.ppid],
-      ["进程名", d.name], ["状态", d.state], ["UID", na(d.uid)],
+      ["进程名", d.name], ["状态", fmtState(d.state)], ["UID", na(d.uid)],
       ["工作目录", na(d.cwd)], ["命令行", d.cmdline || "[" + d.name + "]"],
       ["CPU%", d.cpu_percent.toFixed(2) + "%"],
-      ["RSS", d.rss_mb.toFixed(2) + " MB"], ["VMS", d.vms_mb.toFixed(2) + " MB"],
-      ["MEM%", d.mem_percent.toFixed(2) + "%"], ["线程数", d.threads],
+      ["物理内存 (RSS)", d.rss_mb.toFixed(2) + " MB"], ["虚拟内存 (VMS)", d.vms_mb.toFixed(2) + " MB"],
+      ["内存占比", d.mem_percent.toFixed(2) + "%"], ["线程数", d.threads],
       ["打开 FD 数", na(d.fd_count)],
       ["IO 累计读", na(d.io_read_bytes, fmtBytes)], ["IO 累计写", na(d.io_write_bytes, fmtBytes)],
       ["IO 读速率", d.io_read_bytes == null ? "N/A" : na(d.io_read_rate, rate)],
@@ -284,17 +297,17 @@
     $("dChildrenTitle").textContent = "子进程 (" + kids.length + ")";
     if (sub && sub.descendant_count > 0) {
       $("dSubtreeSummary").textContent = "树总计(含自身+" + sub.descendant_count + "子孙): CPU " +
-        sub.total_cpu_percent.toFixed(2) + "% / RSS " + sub.total_rss_mb.toFixed(2) + " MB";
+        sub.total_cpu_percent.toFixed(2) + "% / 物理内存 " + sub.total_rss_mb.toFixed(2) + " MB";
     } else {
       $("dSubtreeSummary").textContent = "";
     }
     $("dChildren").innerHTML = kids.map(function (c) {
-      return '<li data-pid="' + c.pid + '"><span>' + c.pid + " " + esc(c.name) + " (" + esc(c.state) +
+      return '<li data-pid="' + c.pid + '"><span>' + c.pid + " " + esc(c.name) + " (" + esc(fmtState(c.state)) +
         ')</span><span class="num">' + c.cpu_percent.toFixed(1) + "% / " + c.rss_mb.toFixed(1) + "MB</span></li>";
     }).join("");
     var h = state.history;
     PLChart.draw($("dCpu"), { series: [{ name: "CPU%", color: "#2563eb", points: h.map(function (x) { return [x.ts, x.cpu]; }) }], xFormat: PLChart.timeFormat });
-    PLChart.draw($("dRss"), { series: [{ name: "RSS MB", color: "#16a34a", points: h.map(function (x) { return [x.ts, x.rss]; }) }], xFormat: PLChart.timeFormat });
+    PLChart.draw($("dRss"), { series: [{ name: "物理内存 MB", color: "#16a34a", points: h.map(function (x) { return [x.ts, x.rss]; }) }], xFormat: PLChart.timeFormat });
   }
 
   // ---------- recordings ----------
@@ -371,14 +384,14 @@
       var cards = [["开始 t0", fmtTs(s.t0_ts)], ["结束 t1", fmtTs(s.t1_ts)],
         ["持续时长", s.duration_sec.toFixed(1) + " s"], ["采样轮次 / 行数", s.sample_count + " / " + s.row_count],
         ["峰值 CPU%", peakCpu ? peakCpu.peak_cpu_percent + "% (" + peakCpu.pid + " " + peakCpu.name + ")" : "-"],
-        ["峰值 RSS", peakRss ? peakRss.peak_rss_mb + " MB (" + peakRss.pid + " " + peakRss.name + ")" : "-"]];
+        ["峰值物理内存", peakRss ? peakRss.peak_rss_mb + " MB (" + peakRss.pid + " " + peakRss.name + ")" : "-"]];
       $("pbSummary").innerHTML = cards.map(function (c) {
         return '<div class="card"><div class="k">' + esc(c[0]) + '</div><div class="v">' + esc(c[1]) + "</div></div>";
       }).join("");
       var cpu = PLChart.seriesFromSamples(d.samples, "cpu_percent");
       var rss = PLChart.seriesFromSamples(d.samples, "rss_mb");
       PLChart.draw($("pbCpu"), { series: cpu, xFormat: PLChart.timeFormat, yLabel: "CPU %" });
-      PLChart.draw($("pbRss"), { series: rss, xFormat: PLChart.timeFormat, yLabel: "RSS MB" });
+      PLChart.draw($("pbRss"), { series: rss, xFormat: PLChart.timeFormat, yLabel: "物理内存 MB" });
       PLChart.legend($("pbCpuLegend"), cpu);
       PLChart.legend($("pbRssLegend"), rss);
       $("playback").scrollIntoView({ behavior: "smooth" });
