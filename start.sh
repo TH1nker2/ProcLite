@@ -42,9 +42,9 @@ is_running() {
     pid="$(read_pid)"
     [ -n "$pid" ] || return 1
     kill -0 "$pid" 2>/dev/null || return 1
-    # Guard against PID reuse: the process must be our server.py.
+    # Guard against PID reuse: the process must be our proclite.server.
     if [ -r "/proc/$pid/cmdline" ]; then
-        tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q "server.py" || return 1
+        tr '\0' ' ' < "/proc/$pid/cmdline" | grep -qE "proclite\.server|server\.py" || return 1
     fi
     return 0
 }
@@ -114,7 +114,7 @@ do_start() {
     if port_in_use; then
         fail "port $PORT is already in use; choose another with PORT=xxxx $0 start"
     fi
-    nohup "$PY" "$APP_DIR/server.py" --host "$HOST" --port "$PORT" >> "$LOG_FILE" 2>&1 < /dev/null &
+    nohup "$PY" -m proclite.server --host "$HOST" --port "$PORT" >> "$LOG_FILE" 2>&1 < /dev/null &
     local pid=$!
     echo "$pid" > "$PID_FILE"
     local i

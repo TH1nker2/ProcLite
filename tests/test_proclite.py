@@ -17,10 +17,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import collector  # noqa: E402
-import exporter  # noqa: E402
-import recorder  # noqa: E402
-import server  # noqa: E402
+from proclite import collector, exporter, recorder, server  # noqa: E402
 
 
 class FakeCollector(object):
@@ -352,6 +349,11 @@ class ServerTests(unittest.TestCase):
         status, d = self.jreq("GET", "/api/processes/%d" % os.getpid())
         self.assertEqual(status, 200)
         self.assertIn("fd_count", d)
+        self.assertIsInstance(d["children"], list)
+        status, data = self.jreq("GET", "/api/processes?ppid=%d" % os.getppid())
+        self.assertEqual(status, 200)
+        self.assertTrue(any(p["pid"] == os.getpid() for p in data["processes"]))
+        self.assertEqual(self.jreq("GET", "/api/processes?ppid=abc")[0], 400)
         status, err = self.jreq("GET", "/api/processes/999999999")
         self.assertEqual(status, 404)
         self.assertIn("error", err)
@@ -392,10 +394,13 @@ class ServerTests(unittest.TestCase):
 
     def test_filter_processes_helper(self):
         procs = [proc(5, "b", 2.0), proc(3, "a", 2.0), proc(9, "c", 1.0)]
+        procs[1]["ppid"] = 5
         out = server.filter_processes(procs, sort="cpu", order="desc")
         self.assertEqual([p["pid"] for p in out], [3, 5, 9])
         out = server.filter_processes(procs, q="c")
         self.assertEqual([p["pid"] for p in out], [9])
+        out = server.filter_processes(procs, ppid="5")
+        self.assertEqual([p["pid"] for p in out], [3])
 
 
 if __name__ == "__main__":

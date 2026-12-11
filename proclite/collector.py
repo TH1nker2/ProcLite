@@ -275,10 +275,25 @@ class Collector(object):
             return dict(proc) if proc else None
 
     def get_process_detail(self, pid):
-        """Snapshot entry enriched with uid/cwd/fd/io; None if not found."""
-        proc = self.get_process(pid)
-        if proc is None:
-            return None
+        """Snapshot entry enriched with uid/cwd/fd/io/children; None if not found."""
+        with self._lock:
+            raw = self._by_pid.get(pid)
+            if raw is None:
+                return None
+            proc = dict(raw)
+            children = [
+                {
+                    "pid": p["pid"],
+                    "name": p["name"],
+                    "state": p["state"],
+                    "cpu_percent": p["cpu_percent"],
+                    "rss_mb": p["rss_mb"],
+                }
+                for p in self._processes
+                if p["ppid"] == pid
+            ]
+        children.sort(key=lambda c: c["pid"])
+        proc["children"] = children
         proc["uid"] = read_uid(pid)
         proc["cwd"] = read_cwd(pid)
         proc["fd_count"] = read_fd_count(pid)

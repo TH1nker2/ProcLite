@@ -9,9 +9,9 @@ import re
 from datetime import datetime
 from xml.sax.saxutils import escape
 
-from recorder import build_summary
+from .recorder import build_summary
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHART_JS_PATH = os.path.join(BASE_DIR, "static", "chart.js")
 
 CSV_COLUMNS = ["timestamp", "elapsed_sec", "pid", "name", "state", "cpu_percent", "rss_mb",

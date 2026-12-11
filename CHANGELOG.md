@@ -2,6 +2,16 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-11
+
+### Added
+- Process tree indentation view and PPID filter in the process table toolbar.
+- `children` list in `GET /api/processes/{pid}` and clickable child process list in the detail panel.
+- Optional `ppid` query filter on `GET /api/processes`.
+
+### Changed
+- Move Python backend modules (`collector.py`, `recorder.py`, `exporter.py`, `server.py`) into the `proclite/` package.
+
 ## [0.1.1] - 2026-12-11
 
 ### Changed

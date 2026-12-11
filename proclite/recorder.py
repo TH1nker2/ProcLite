@@ -8,7 +8,7 @@ import threading
 import time
 from datetime import datetime
 
-import collector as collector_mod
+from . import collector as collector_mod
 
 STATUS_RECORDING = "RECORDING"
 STATUS_COMPLETED = "COMPLETED"
