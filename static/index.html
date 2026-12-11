@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProcLite 进程监控</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">ProcLite</div>
+  <div class="stats" id="sysStats">
+    <div class="stat"><span class="k">CPU</span><span class="v" id="sCpu">-</span></div>
+    <div class="stat"><span class="k">核心</span><span class="v" id="sCores">-</span></div>
+    <div class="stat"><span class="k">内存</span><span class="v" id="sMem">-</span></div>
+    <div class="stat"><span class="k">负载 1/5/15m</span><span class="v" id="sLoad">-</span></div>
+    <div class="stat"><span class="k">进程数</span><span class="v" id="sProcs">-</span></div>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-tab="procs">进程</button>
+    <button class="tab" data-tab="recs">录制 <span id="recBadge" class="badge hidden">0</span></button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-procs" class="tabpanel">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="按 PID / 进程名 / 命令行过滤">
+      <label>刷新
+        <select id="refreshSel">
+          <option value="1000">1s</option>
+          <option value="2000" selected>2s</option>
+          <option value="5000">5s</option>
+          <option value="0">暂停</option>
+        </select>
+      </label>
+      <button id="refreshNow">立即刷新</button>
+      <span class="spacer"></span>
+      <span id="selInfo" class="muted">已勾选 0 个</span>
+      <button id="clearSel">清空勾选</button>
+      <button id="recordSel" class="primary">录制所选进程</button>
+    </div>
+    <div class="layout">
+      <div class="tablewrap">
+        <table id="procTable">
+          <thead><tr>
+            <th class="chk"><input type="checkbox" id="chkAll" title="勾选当前页前 20 个"></th>
+            <th data-sort="pid" class="num sortable">PID</th>
+            <th class="num">PPID</th>
+            <th>进程名</th>
+            <th>状态</th>
+            <th data-sort="cpu" class="num sortable">CPU%</th>
+            <th data-sort="rss" class="num sortable">RSS (MB)</th>
+            <th data-sort="mem" class="num sortable">MEM%</th>
+            <th class="num">线程</th>
+            <th>启动命令</th>
+          </tr></thead>
+          <tbody id="procBody"></tbody>
+        </table>
+      </div>
+      <aside id="detail" class="detail hidden">
+        <div class="detail-head">
+          <h3 id="dTitle">进程详情</h3>
+          <button id="dClose" class="icon" title="关闭">×</button>
+        </div>
+        <div id="dGone" class="warn hidden">进程已退出或不可见</div>
+        <dl id="dInfo" class="kv"></dl>
+        <p class="muted small">CPU% 采用 top 口径：单核满载 = 100%</p>
+        <h4>CPU% 最近 60 点</h4>
+        <canvas id="dCpu" class="mini"></canvas>
+        <h4>RSS (MB) 最近 60 点</h4>
+        <canvas id="dRss" class="mini"></canvas>
+        <button id="dRecord" class="primary block">录制该进程</button>
+      </aside>
+    </div>
+  </section>
+
+  <section id="tab-recs" class="tabpanel hidden">
+    <div class="toolbar">
+      <button id="newRec" class="primary">新建录制</button>
+      <button id="reloadRecs">刷新列表</button>
+      <span class="muted small">最多同时运行 3 个录制任务；单任务最多 86400 轮采样</span>
+    </div>
+    <div class="tablewrap">
+      <table id="recTable">
+        <thead><tr>
+          <th class="num">ID</th><th>任务名称</th><th>录制范围</th><th>开始 t0</th><th>结束 t1</th>
+          <th class="num">间隔</th><th class="num">点数</th><th>状态</th><th>操作</th>
+        </tr></thead>
+        <tbody id="recBody"></tbody>
+      </table>
+    </div>
+    <div id="playback" class="playback hidden">
+      <div class="detail-head">
+        <h3 id="pbTitle">趋势回放</h3>
+        <button id="pbClose" class="icon" title="关闭">×</button>
+      </div>
+      <div id="pbSummary" class="cards"></div>
+      <h4>CPU% 随时间变化</h4>
+      <canvas id="pbCpu" class="big"></canvas>
+      <div id="pbCpuLegend" class="legend"></div>
+      <h4>RSS (MB) 随时间变化</h4>
+      <canvas id="pbRss" class="big"></canvas>
+      <div id="pbRssLegend" class="legend"></div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden">
+  <form id="recForm" class="dialog">
+    <h3>新建录制任务</h3>
+    <label>任务名称（选填）<input name="name" maxlength="100" placeholder="默认 rec_YYYYMMDD_HHMMSS"></label>
+    <fieldset>
+      <legend>录制范围</legend>
+      <label class="inline"><input type="radio" name="mode" value="pids" checked> 指定 PID</label>
+      <label class="inline"><input type="radio" name="mode" value="name_filter"> 进程名关键字</label>
+      <label class="inline"><input type="radio" name="mode" value="top_n"> 全量 Top N</label>
+      <div data-mode="pids"><input name="pids" placeholder="逗号分隔，1-20 个，如 1024,2048"></div>
+      <div data-mode="name_filter" class="hidden"><input name="keyword" placeholder="匹配进程名或命令行，如 nginx"></div>
+      <div data-mode="top_n" class="hidden row">
+        <label>N <input name="top_n" type="number" min="1" max="50" value="10"></label>
+        <label>排序 <select name="sort"><option value="cpu">CPU</option><option value="mem">内存</option></select></label>
+      </div>
+    </fieldset>
+    <div class="row">
+      <label>采样间隔
+        <select name="interval">
+          <option value="1" selected>1s</option><option value="2">2s</option>
+          <option value="5">5s</option><option value="10">10s</option>
+        </select>
+      </label>
+      <label>停止方式
+        <select name="stopMode">
+          <option value="manual">手动停止</option>
+          <option value="60">定时 60s</option>
+          <option value="300">定时 300s</option>
+          <option value="1800">定时 1800s</option>
+          <option value="custom">自定义秒数</option>
+        </select>
+      </label>
+      <label id="customWrap" class="hidden">秒数 <input name="customSec" type="number" min="1" value="120"></label>
+    </div>
+    <div id="formErr" class="warn hidden"></div>
+    <div class="actions">
+      <button type="button" id="cancelRec">取消</button>
+      <button type="submit" class="primary">开始录制</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="chart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

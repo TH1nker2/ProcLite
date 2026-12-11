@@ -1,0 +1,98 @@
+name: Release ProcLite
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            uname_arch: x86_64
+            pbs_triple: x86_64-unknown-linux-gnu
+          - arch: arm64
+            uname_arch: aarch64
+            pbs_triple: aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine version tag
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Download portable Python runtime (${{ matrix.arch }})
+        run: |
+          mkdir -p "dist/proclite/runtime/${{ matrix.uname_arch }}"
+          # Fetch latest python-build-standalone 3.10 install_only release for target arch
+          ASSET_URL=$(curl -fsSL "https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest" \
+            | python3 -c "
+          import json, sys, re
+          data = json.load(sys.stdin)
+          pat = re.compile(r'cpython-3\.10\.\d+\+\d+-${{ matrix.pbs_triple }}-install_only\.tar\.gz$')
+          for a in data.get('assets', []):
+              if pat.search(a['name']):
+                  print(a['browser_download_url'])
+                  break
+          ")
+          test -n "$ASSET_URL"
+          curl -fsSL "$ASSET_URL" -o /tmp/python-runtime.tar.gz
+          tar -xzf /tmp/python-runtime.tar.gz -C "dist/proclite/runtime/${{ matrix.uname_arch }}" --strip-components=1
+
+      - name: Assemble offline bundle (${{ matrix.arch }})
+        run: |
+          cp server.py collector.py recorder.py exporter.py start.sh README.md CHANGELOG.md PRD.md dist/proclite/
+          cp -r static dist/proclite/
+          chmod +x dist/proclite/start.sh
+          cd dist
+          ARCHIVE="proclite-${{ steps.meta.outputs.tag }}-linux-${{ matrix.arch }}.tar.gz"
+          tar -czf "$ARCHIVE" proclite
+          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: artifacts/*
+          generate_release_notes: true
