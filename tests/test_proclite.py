@@ -78,6 +78,21 @@ class CollectorTests(unittest.TestCase):
         finally:
             c.stop()
 
+    def test_subtree_summary_calculation(self):
+        c = collector.Collector()
+        p1 = proc(10, "parent", cpu=2.0, rss=10.0)
+        p2 = proc(20, "child", cpu=3.5, rss=15.0)
+        p2["ppid"] = 10
+        p3 = proc(30, "grandchild", cpu=1.5, rss=5.0)
+        p3["ppid"] = 20
+        c._processes = [p1, p2, p3]
+        c._by_pid = {p["pid"]: p for p in c._processes}
+        d = c.get_process_detail(10)
+        self.assertEqual([x["pid"] for x in d["children"]], [20])
+        self.assertEqual(d["subtree"]["descendant_count"], 2)
+        self.assertEqual(d["subtree"]["total_cpu_percent"], 7.0)
+        self.assertEqual(d["subtree"]["total_rss_mb"], 30.0)
+
     def test_unreadable_helpers_return_none(self):
         missing = 2 ** 30
         self.assertEqual(collector.read_io(missing), (None, None))
@@ -350,6 +365,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("fd_count", d)
         self.assertIsInstance(d["children"], list)
+        self.assertIn("descendant_count", d["subtree"])
         status, data = self.jreq("GET", "/api/processes?ppid=%d" % os.getppid())
         self.assertEqual(status, 200)
         self.assertTrue(any(p["pid"] == os.getpid() for p in data["processes"]))

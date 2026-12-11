@@ -2,6 +2,12 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- Subtree resource aggregation (`subtree`: `descendant_count`, `total_cpu_percent`, `total_rss_mb`) in `GET /api/processes/{pid}` and detail panel.
+- Subtree CPU% and RSS totals plus descendant count badge in tree view rows.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
