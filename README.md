@@ -4,7 +4,7 @@ Lightweight, offline, read-only web process monitor and recorder for Linux
 (amd64 / arm64). Backend uses only the Python 3.8+ standard library; frontend is
 plain HTML/CSS/JS with hand-written canvas charts. No external network access.
 
-Version: `0.1.1` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
+Version: `0.2.0` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Quick start
 
@@ -34,10 +34,10 @@ All other files (`*.py`, `static/`, `start.sh`) are architecture independent.
 
 | Path | Purpose |
 | --- | --- |
-| `server.py` | HTTP server (ThreadingHTTPServer), API routing, static hosting |
-| `collector.py` | `/proc` sampler (background thread, 1s snapshot) |
-| `recorder.py` | Recording tasks and SQLite persistence (`data/proclite.db`) |
-| `exporter.py` | CSV (UTF-8 BOM), SpreadsheetML `.xls`, offline HTML report |
+| `proclite/server.py` | HTTP server (ThreadingHTTPServer), API routing, static hosting |
+| `proclite/collector.py` | `/proc` sampler (background thread, 1s snapshot) |
+| `proclite/recorder.py` | Recording tasks and SQLite persistence (`data/proclite.db`) |
+| `proclite/exporter.py` | CSV (UTF-8 BOM), SpreadsheetML `.xls`, offline HTML report |
 | `static/` | Web UI (`index.html`, `style.css`, `app.js`, `chart.js`) |
 | `tests/` | stdlib `unittest` suite |
 | `data/`, `logs/` | Created at runtime |
@@ -47,8 +47,8 @@ All other files (`*.py`, `static/`, `start.sh`) are architecture independent.
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/system/summary` | cpu_percent, cpu_cores, mem_*, load_avg, process_count, timestamp |
-| GET | `/api/processes` | `q`, `sort`=cpu/rss/mem/pid, `order`=desc/asc |
-| GET | `/api/processes/{pid}` | detail incl. uid, cwd, fd_count, io (null if unreadable) |
+| GET | `/api/processes` | `q`, `ppid`, `sort`=cpu/rss/mem/pid, `order`=desc/asc |
+| GET | `/api/processes/{pid}` | detail incl. uid, cwd, fd_count, io, children (null if unreadable) |
 | POST | `/api/recordings` | body: name, target_mode, target_value, interval_sec, duration_sec |
 | GET | `/api/recordings` | newest first |
 | GET | `/api/recordings/{id}` | task, summary, samples |

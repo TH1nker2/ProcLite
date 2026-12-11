@@ -12,13 +12,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-import exporter
-from collector import Collector
-from recorder import Recorder, RecorderError, build_summary
+from . import __version__, exporter
+from .collector import Collector
+from .recorder import Recorder, RecorderError, build_summary
 
-__version__ = "0.1.1"
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.realpath(os.path.join(BASE_DIR, "static"))
 DB_PATH = os.path.join(BASE_DIR, "data", "proclite.db")
 MAX_BODY = 64 * 1024
@@ -40,14 +38,22 @@ class ApiError(Exception):
         self.message = message
 
 
-def filter_processes(processes, q=None, sort="cpu", order="desc"):
+def filter_processes(processes, q=None, sort="cpu", order="desc", ppid=None):
     if sort not in SORT_KEYS:
         raise ApiError(400, "sort must be one of: cpu, rss, mem, pid")
     if order not in ("asc", "desc"):
         raise ApiError(400, "order must be asc or desc")
+    ppid_val = None
+    if ppid not in (None, ""):
+        try:
+            ppid_val = int(ppid)
+        except (TypeError, ValueError):
+            raise ApiError(400, "ppid must be an integer")
     q = (q or "").strip().lower()
     result = []
     for p in processes:
+        if ppid_val is not None and p["ppid"] != ppid_val:
+            continue
         if q and not (q == str(p["pid"]) or q in p["name"].lower() or q in p["cmdline"].lower()):
             continue
         result.append({k: p[k] for k in LIST_FIELDS})
@@ -157,7 +163,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/processes":
             self._require(method, "GET")
             procs, ts = app.collector.get_processes()
-            items = filter_processes(procs, q1("q", ""), q1("sort", "cpu"), q1("order", "desc"))
+            items = filter_processes(procs, q1("q", ""), q1("sort", "cpu"), q1("order", "desc"),
+                                     q1("ppid", None))
             return self._json(200, {"timestamp": ts, "total": len(items), "processes": items})
 
         m = RE_PROCESS.match(path)

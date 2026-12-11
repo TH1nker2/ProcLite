@@ -7,7 +7,7 @@
   var HISTORY = 60;
 
   var state = {
-    sort: "cpu", order: "desc", q: "",
+    sort: "cpu", order: "desc", q: "", ppid: "", tree: false,
     refreshMs: 2000, timer: null, loading: false,
     selected: {},           // pid -> name
     procs: [],
@@ -86,18 +86,98 @@
 
   function visibleProcs() {
     var q = state.q.trim().toLowerCase();
-    return state.procs.filter(function (p) { return matches(p, q); });
+    var ppidRaw = String(state.ppid || "").trim();
+    var hasPpid = ppidRaw !== "" && /^\d+$/.test(ppidRaw);
+    var ppidNum = hasPpid ? parseInt(ppidRaw, 10) : null;
+
+    if (!state.tree) {
+      return state.procs.filter(function (p) {
+        if (hasPpid && p.ppid !== ppidNum) { return false; }
+        return matches(p, q);
+      }).map(function (p) { return { proc: p, prefix: "" }; });
+    }
+
+    // Build tree preserving current sort order among siblings.
+    var byPid = {}, children = {};
+    state.procs.forEach(function (p) {
+      byPid[p.pid] = p;
+      if (!children[p.ppid]) { children[p.ppid] = []; }
+      children[p.ppid].push(p);
+    });
+
+    // Determine visible PIDs when q or ppid filter is active.
+    var allowed = null;
+    if (hasPpid || q) {
+      allowed = {};
+      var rootsForSubtree = [];
+      if (hasPpid) {
+        rootsForSubtree = (children[ppidNum] || []).slice();
+      } else {
+        rootsForSubtree = state.procs;
+      }
+      var collectSubtree = function (p) {
+        if (allowed[p.pid]) { return; }
+        allowed[p.pid] = true;
+        (children[p.pid] || []).forEach(collectSubtree);
+      };
+      if (hasPpid && !q) {
+        rootsForSubtree.forEach(collectSubtree);
+      } else {
+        var pool = hasPpid ? (function () {
+          var sub = [];
+          var grab = function (p) { sub.push(p); (children[p.pid] || []).forEach(grab); };
+          rootsForSubtree.forEach(grab);
+          return sub;
+        })() : state.procs;
+        pool.forEach(function (p) {
+          if (matches(p, q)) {
+            var cur = p;
+            while (cur && !allowed[cur.pid]) {
+              allowed[cur.pid] = true;
+              if (hasPpid && cur.ppid === ppidNum) { break; }
+              cur = byPid[cur.ppid];
+            }
+          }
+        });
+      }
+    }
+
+    var roots;
+    if (hasPpid) {
+      roots = (children[ppidNum] || []).filter(function (p) { return !allowed || allowed[p.pid]; });
+    } else {
+      roots = state.procs.filter(function (p) {
+        return (!allowed || allowed[p.pid]) && (!byPid[p.ppid] || p.ppid === 0 || p.ppid === p.pid);
+      });
+    }
+
+    var out = [], seen = {};
+    function walk(p, guide, isLast, isRoot) {
+      if (seen[p.pid]) { return; }
+      seen[p.pid] = true;
+      var prefix = isRoot ? "" : guide + (isLast ? "└─ " : "├─ ");
+      out.push({ proc: p, prefix: prefix });
+      var kids = (children[p.pid] || []).filter(function (c) {
+        return (!allowed || allowed[c.pid]) && !seen[c.pid];
+      });
+      var nextGuide = isRoot ? "" : guide + (isLast ? "   " : "│  ");
+      kids.forEach(function (c, idx) { walk(c, nextGuide, idx === kids.length - 1, false); });
+    }
+    roots.forEach(function (r, idx) { walk(r, "", idx === roots.length - 1, true); });
+    return out;
   }
 
   function renderProcs() {
-    var rows = visibleProcs().map(function (p) {
+    var rows = visibleProcs().map(function (item) {
+      var p = item.proc;
       var checked = state.selected[p.pid] !== undefined ? " checked" : "";
       var active = p.pid === state.detailPid ? ' class="active"' : "";
       var cmd = p.cmdline || "[" + p.name + "]";
+      var prefixHtml = item.prefix ? '<span class="tree-prefix">' + esc(item.prefix) + "</span>" : "";
       return "<tr data-pid=\"" + p.pid + "\"" + active + ">" +
         '<td class="chk"><input type="checkbox" data-pid="' + p.pid + '"' + checked + "></td>" +
         '<td class="num">' + p.pid + '</td><td class="num">' + p.ppid + "</td>" +
-        "<td>" + esc(p.name) + "</td><td>" + esc(p.state) + "</td>" +
+        "<td>" + prefixHtml + esc(p.name) + "</td><td>" + esc(p.state) + "</td>" +
         '<td class="num' + (p.cpu_percent >= 50 ? " hot" : "") + '">' + p.cpu_percent.toFixed(1) + "</td>" +
         '<td class="num">' + p.rss_mb.toFixed(1) + '</td><td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
         '<td class="num">' + p.threads + '</td><td class="cmd" title="' + esc(cmd) + '">' + esc(cmd) + "</td></tr>";
@@ -173,6 +253,13 @@
     ];
     $("dInfo").innerHTML = items.map(function (it) {
       return "<dt>" + esc(it[0]) + "</dt><dd>" + esc(it[1] == null ? "-" : it[1]) + "</dd>";
+    }).join("");
+    var kids = d.children || [];
+    $("dChildrenWrap").classList.toggle("hidden", kids.length === 0);
+    $("dChildrenTitle").textContent = "子进程 (" + kids.length + ")";
+    $("dChildren").innerHTML = kids.map(function (c) {
+      return '<li data-pid="' + c.pid + '"><span>' + c.pid + " " + esc(c.name) + " (" + esc(c.state) +
+        ')</span><span class="num">' + c.cpu_percent.toFixed(1) + "% / " + c.rss_mb.toFixed(1) + "MB</span></li>";
     }).join("");
     var h = state.history;
     PLChart.draw($("dCpu"), { series: [{ name: "CPU%", color: "#2563eb", points: h.map(function (x) { return [x.ts, x.cpu]; }) }], xFormat: PLChart.timeFormat });
@@ -328,6 +415,8 @@
       b.addEventListener("click", function () { switchTab(b.getAttribute("data-tab")); });
     });
     $("search").addEventListener("input", function () { state.q = this.value; renderProcs(); });
+    $("ppidFilter").addEventListener("input", function () { state.ppid = this.value; renderProcs(); });
+    $("treeMode").addEventListener("change", function () { state.tree = this.checked; renderProcs(); });
     $("refreshSel").addEventListener("change", function () { state.refreshMs = parseInt(this.value, 10); setTimer(); });
     $("refreshNow").addEventListener("click", refresh);
     document.querySelectorAll("#procTable th.sortable").forEach(function (th) {
@@ -354,8 +443,8 @@
     });
     $("chkAll").addEventListener("change", function () {
       if (this.checked) {
-        visibleProcs().slice(0, MAX_PIDS).forEach(function (p) {
-          if (Object.keys(state.selected).length < MAX_PIDS) { state.selected[p.pid] = true; }
+        visibleProcs().slice(0, MAX_PIDS).forEach(function (item) {
+          if (Object.keys(state.selected).length < MAX_PIDS) { state.selected[item.proc.pid] = true; }
         });
       } else { state.selected = {}; }
       renderProcs();
@@ -363,6 +452,18 @@
     $("clearSel").addEventListener("click", function () { state.selected = {}; $("chkAll").checked = false; renderProcs(); });
     $("recordSel").addEventListener("click", function () { openModal(Object.keys(state.selected).map(Number)); });
     $("dClose").addEventListener("click", closeDetail);
+    $("dChildren").addEventListener("click", function (ev) {
+      var li = ev.target.closest("li[data-pid]");
+      if (li) { openDetail(parseInt(li.getAttribute("data-pid"), 10)); }
+    });
+    $("dFilterChildren").addEventListener("click", function () {
+      if (state.detailPid == null) { return; }
+      state.ppid = String(state.detailPid);
+      state.tree = true;
+      $("ppidFilter").value = state.ppid;
+      $("treeMode").checked = true;
+      renderProcs();
+    });
     $("dRecord").addEventListener("click", function () { if (state.detailPid != null) { openModal([state.detailPid]); } });
     $("newRec").addEventListener("click", function () { openModal(Object.keys(state.selected).map(Number)); });
     $("reloadRecs").addEventListener("click", loadRecs);
