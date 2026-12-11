@@ -384,6 +384,8 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(any(p["pid"] == os.getpid() for p in data["processes"]))
         self.assertEqual(self.jreq("GET", "/api/processes?ppid=abc")[0], 400)
+        status, data = self.jreq("GET", "/api/processes?sort=none&order=none")
+        self.assertEqual(status, 200)
         status, err = self.jreq("GET", "/api/processes/999999999")
         self.assertEqual(status, 404)
         self.assertIn("error", err)
@@ -431,6 +433,8 @@ class ServerTests(unittest.TestCase):
         self.assertEqual([p["pid"] for p in out], [9])
         out = server.filter_processes(procs, ppid="5")
         self.assertEqual([p["pid"] for p in out], [3])
+        out = server.filter_processes(procs, sort="none", order="none")
+        self.assertEqual([p["pid"] for p in out], [5, 3, 9])
 
 
 if __name__ == "__main__":

@@ -39,10 +39,12 @@ class ApiError(Exception):
 
 
 def filter_processes(processes, q=None, sort="cpu", order="desc", ppid=None):
-    if sort not in SORT_KEYS:
-        raise ApiError(400, "sort must be one of: cpu, rss, mem, pid")
-    if order not in ("asc", "desc"):
-        raise ApiError(400, "order must be asc or desc")
+    do_sort = sort not in (None, "", "none") and order not in (None, "", "none")
+    if do_sort:
+        if sort not in SORT_KEYS:
+            raise ApiError(400, "sort must be one of: cpu, rss, mem, pid, none")
+        if order not in ("asc", "desc"):
+            raise ApiError(400, "order must be asc, desc, or none")
     ppid_val = None
     if ppid not in (None, ""):
         try:
@@ -57,9 +59,10 @@ def filter_processes(processes, q=None, sort="cpu", order="desc", ppid=None):
         if q and not (q == str(p["pid"]) or q in p["name"].lower() or q in p["cmdline"].lower()):
             continue
         result.append({k: p[k] for k in LIST_FIELDS})
-    key = SORT_KEYS[sort]
-    result.sort(key=lambda p: (p[key], -p["pid"] if order == "desc" else p["pid"]),
-                reverse=(order == "desc"))
+    if do_sort:
+        key = SORT_KEYS[sort]
+        result.sort(key=lambda p: (p[key], -p["pid"] if order == "desc" else p["pid"]),
+                    reverse=(order == "desc"))
     return result
 
 

@@ -51,9 +51,9 @@
             <th class="num">PPID</th>
             <th>进程名</th>
             <th>状态</th>
-            <th data-sort="cpu" class="num sortable" title="单核满载 = 100%">CPU%</th>
+            <th data-sort="cpu" class="num sortable" title="单核满载 = 100%">CPU (%)</th>
             <th data-sort="rss" class="num sortable" title="常驻物理内存 RSS (Resident Set Size)">物理内存 (MB)</th>
-            <th data-sort="mem" class="num sortable">内存占比%</th>
+            <th data-sort="mem" class="num sortable">内存占比 (%)</th>
             <th class="num">线程</th>
             <th>启动命令</th>
           </tr></thead>
@@ -75,8 +75,8 @@
           <div id="dSubtreeSummary" class="subtree-bar"></div>
           <ul id="dChildren" class="child-list"></ul>
         </div>
-        <p class="muted small">CPU% 采用 top 口径：单核满载 = 100%</p>
-        <h4>CPU% 最近 60 点</h4>
+        <p class="muted small">CPU (%) 采用 top 口径：单核满载 = 100%</p>
+        <h4>CPU (%) 最近 60 点</h4>
         <canvas id="dCpu" class="mini"></canvas>
         <h4>物理内存 (MB) 最近 60 点</h4>
         <canvas id="dRss" class="mini"></canvas>
@@ -106,7 +106,7 @@
         <button id="pbClose" class="icon" title="关闭">×</button>
       </div>
       <div id="pbSummary" class="cards"></div>
-      <h4>CPU% 随时间变化</h4>
+      <h4>CPU (%) 随时间变化</h4>
       <canvas id="pbCpu" class="big"></canvas>
       <div id="pbCpuLegend" class="legend"></div>
       <h4>物理内存 (MB) 随时间变化</h4>
