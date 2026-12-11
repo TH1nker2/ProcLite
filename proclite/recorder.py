@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS recording_tasks (
     t1_ts           REAL,
     status          TEXT NOT NULL,
     sample_count    INTEGER NOT NULL DEFAULT 0,
+    stop_on_all_exited INTEGER NOT NULL DEFAULT 0,
     created_at      TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS recording_samples (
@@ -55,7 +56,7 @@ CREATE INDEX IF NOT EXISTS idx_samples_task_ts ON recording_samples(task_id, ts)
 """
 
 TASK_COLUMNS = ("id", "name", "target_mode", "target_value", "interval_sec", "duration_sec",
-                "t0_ts", "t1_ts", "status", "sample_count", "created_at")
+                "t0_ts", "t1_ts", "status", "sample_count", "stop_on_all_exited", "created_at")
 SAMPLE_COLUMNS = ("ts", "pid", "name", "state", "cpu_percent", "rss_mb", "mem_percent",
                   "threads", "io_read_bytes", "io_write_bytes")
 
@@ -145,6 +146,10 @@ def validate_request(body):
         if duration // interval > MAX_ROUNDS:
             _bad("duration exceeds the %d sampling round limit" % MAX_ROUNDS)
 
+    stop_on_all_exited = body.get("stop_on_all_exited", False)
+    if not isinstance(stop_on_all_exited, bool):
+        _bad("stop_on_all_exited must be a boolean")
+
     name = body.get("name")
     if name is not None and not isinstance(name, str):
         _bad("name must be a string")
@@ -155,17 +160,19 @@ def validate_request(body):
         "target_value": json.dumps(normalized, ensure_ascii=False),
         "interval_sec": interval,
         "duration_sec": duration,
+        "stop_on_all_exited": stop_on_all_exited,
     }
 
 
 class _Task(object):
-    def __init__(self, task_id, mode, target, interval, duration, t0):
+    def __init__(self, task_id, mode, target, interval, duration, t0, stop_on_all_exited=False):
         self.id = task_id
         self.mode = mode
         self.target = target
         self.interval = interval
         self.duration = duration
         self.t0 = t0
+        self.stop_on_all_exited = stop_on_all_exited
         self.stop_event = threading.Event()
         self.thread = None
         self.sample_count = 0
@@ -188,6 +195,10 @@ class Recorder(object):
             self._conn.execute("PRAGMA journal_mode=WAL;")
             self._conn.execute("PRAGMA foreign_keys=ON;")
             self._conn.executescript(SCHEMA)
+            cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(recording_tasks)")}
+            if "stop_on_all_exited" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE recording_tasks ADD COLUMN stop_on_all_exited INTEGER NOT NULL DEFAULT 0")
             self._conn.execute(
                 "UPDATE recording_tasks SET status=?, "
                 "t1_ts=COALESCE(t1_ts, (SELECT MAX(ts) FROM recording_samples s "
@@ -198,7 +209,9 @@ class Recorder(object):
     # ----- queries ----------------------------------------------------
     @staticmethod
     def _row_to_task(row):
-        return {k: row[k] for k in TASK_COLUMNS}
+        d = {k: row[k] for k in TASK_COLUMNS}
+        d["stop_on_all_exited"] = bool(d["stop_on_all_exited"])
+        return d
 
     def list_tasks(self):
         with self._db_lock:
@@ -236,14 +249,16 @@ class Recorder(object):
             with self._db_lock:
                 cur = self._conn.execute(
                     "INSERT INTO recording_tasks (name, target_mode, target_value, interval_sec, "
-                    "duration_sec, t0_ts, t1_ts, status, sample_count, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, ?)",
+                    "duration_sec, t0_ts, t1_ts, status, sample_count, stop_on_all_exited, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)",
                     (name, fields["target_mode"], fields["target_value"], fields["interval_sec"],
-                     fields["duration_sec"], t0, STATUS_RECORDING, created_at))
+                     fields["duration_sec"], t0, STATUS_RECORDING,
+                     int(fields["stop_on_all_exited"]), created_at))
                 self._conn.commit()
                 task_id = cur.lastrowid
             task = _Task(task_id, fields["target_mode"], json.loads(fields["target_value"]),
-                         fields["interval_sec"], fields["duration_sec"], t0)
+                         fields["interval_sec"], fields["duration_sec"], t0,
+                         fields["stop_on_all_exited"])
             task.thread = threading.Thread(target=self._run_task, args=(task,),
                                            name="recording-%d" % task_id, daemon=True)
             self._running[task_id] = task
@@ -356,6 +371,10 @@ class Recorder(object):
                 rows = self._select_rows(task, time.time())
                 self._write_rows(task, rows)
                 rounds += 1
+                if task.stop_on_all_exited and task.mode in ("pids", "name_filter"):
+                    if rows and all(r[4] == "EXITED" for r in rows):
+                        status = STATUS_COMPLETED
+                        break
                 if rounds >= MAX_ROUNDS:
                     status = STATUS_COMPLETED
                     break

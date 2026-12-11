@@ -2,6 +2,11 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-11
+
+### Added
+- `stop_on_all_exited` option for `pids` and `name_filter` recordings (UI checkbox + API + SQLite migration).
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

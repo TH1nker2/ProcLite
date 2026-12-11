@@ -4,7 +4,7 @@ Lightweight, offline, read-only web process monitor and recorder for Linux
 (amd64 / arm64). Backend uses only the Python 3.8+ standard library; frontend is
 plain HTML/CSS/JS with hand-written canvas charts. No external network access.
 
-Version: `0.3.0` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
+Version: `0.4.0` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Quick start
 
@@ -49,7 +49,7 @@ All other files (`*.py`, `static/`, `start.sh`) are architecture independent.
 | GET | `/api/system/summary` | cpu_percent, cpu_cores, mem_*, load_avg, process_count, timestamp |
 | GET | `/api/processes` | `q`, `ppid`, `sort`=cpu/rss/mem/pid, `order`=desc/asc |
 | GET | `/api/processes/{pid}` | detail incl. uid, cwd, fd_count, io, children, subtree (null if unreadable) |
-| POST | `/api/recordings` | body: name, target_mode, target_value, interval_sec, duration_sec |
+| POST | `/api/recordings` | body: name, target_mode, target_value, interval_sec, duration_sec, stop_on_all_exited |
 | GET | `/api/recordings` | newest first |
 | GET | `/api/recordings/{id}` | task, summary, samples |
 | POST | `/api/recordings/{id}/stop` | manual stop |

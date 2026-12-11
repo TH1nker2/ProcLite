@@ -138,6 +138,7 @@ class ValidationTests(unittest.TestCase):
             {"target_mode": "top_n", "duration_sec": "x"},
             {"target_mode": "top_n", "duration_sec": 86401},
             {"target_mode": "top_n", "name": 5},
+            {"target_mode": "pids", "target_value": [1], "stop_on_all_exited": "yes"},
         ]
         for body in bad:
             with self.assertRaises(recorder.RecorderError, msg=repr(body)):
@@ -222,6 +223,19 @@ class RecorderTests(unittest.TestCase):
                                   "target_value": {"top_n": 1, "sort": "mem"}, "duration_sec": 1})
         self.wait_done(t["id"])
         self.assertEqual({s["pid"] for s in self.rec.get_samples(t["id"])}, {30})
+
+    def test_stop_on_all_exited(self):
+        t = self.rec.create_task({"target_mode": "pids", "target_value": [10],
+                                  "interval_sec": 1, "duration_sec": 30,
+                                  "stop_on_all_exited": True})
+        self.assertTrue(t["stop_on_all_exited"])
+        time.sleep(0.2)
+        self.fake.procs = [p for p in self.fake.procs if p["pid"] != 10]
+        done = self.wait_done(t["id"], timeout=4)
+        self.assertEqual(done["status"], "COMPLETED")
+        self.assertEqual(done["sample_count"], 2)
+        samples = self.rec.get_samples(t["id"])
+        self.assertEqual(samples[-1]["state"], "EXITED")
 
     def test_interrupted_on_restart(self):
         t = self.rec.create_task({"target_mode": "top_n"})

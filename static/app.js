@@ -326,6 +326,7 @@
           '<button data-act="html" data-id="' + t.id + '">HTML</button>' +
           '<button data-act="del" data-id="' + t.id + '" class="danger">删除</button>';
       var dur = t.duration_sec ? " / 定时 " + t.duration_sec + "s" : " / 手动";
+      if (t.stop_on_all_exited) { dur += " · 全退停"; }
       return "<tr><td class=\"num\">" + t.id + "</td><td>" + esc(t.name) + "</td><td>" + esc(describeTarget(t)) + "</td>" +
         "<td>" + fmtTs(t.t0_ts) + "</td><td>" + fmtTs(t.t1_ts) + "</td>" +
         '<td class="num">' + t.interval_sec + "s" + esc(dur) + '</td><td class="num">' + t.sample_count + "</td>" +
@@ -400,6 +401,7 @@
     f.querySelectorAll("[data-mode]").forEach(function (el) {
       el.classList.toggle("hidden", el.getAttribute("data-mode") !== mode);
     });
+    f.querySelector("[name=stopOnAllExited]").disabled = mode === "top_n";
     $("customWrap").classList.toggle("hidden", f.stopMode.value !== "custom");
   }
 
@@ -423,6 +425,7 @@
     }
     var sm = f.stopMode.value;
     body.duration_sec = sm === "manual" ? null : (sm === "custom" ? parseInt(f.customSec.value, 10) : parseInt(sm, 10));
+    body.stop_on_all_exited = mode !== "top_n" && f.stopOnAllExited.checked;
     api("POST", "/api/recordings", body).then(function (t) {
       $("modal").classList.add("hidden");
       toast("录制已开始：" + t.name);
