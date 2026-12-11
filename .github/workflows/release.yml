@@ -68,9 +68,9 @@ jobs:
 
       - name: Assemble offline bundle (${{ matrix.arch }})
         run: |
-          cp start.sh dist/proclite/
+          cp start.sh install.sh dist/proclite/
           cp -r proclite static dist/proclite/
-          chmod +x dist/proclite/start.sh
+          chmod +x dist/proclite/start.sh dist/proclite/install.sh
           cd dist
           ARCHIVE="proclite-${{ steps.meta.outputs.tag }}-linux-${{ matrix.arch }}.tar.gz"
           tar -czf "$ARCHIVE" proclite

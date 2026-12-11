@@ -2,6 +2,11 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-11
+
+### Added
+- `install.sh` to install ProcLite to `/opt/proclite`, register `proclite.service` with `systemd`, and enable auto-start on boot (`install` / `uninstall` / `status`).
+
 ## [0.4.3] - 2026-12-11
 
 ### Changed

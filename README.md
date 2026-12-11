@@ -4,7 +4,7 @@ Lightweight, offline, read-only web process monitor and recorder for Linux
 (amd64 / arm64). Backend uses only the Python 3.8+ standard library; frontend is
 plain HTML/CSS/JS with hand-written canvas charts. No external network access.
 
-Version: `0.4.3` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
+Version: `0.5.0` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Quick start
 
@@ -18,6 +18,18 @@ PORT=9090 ./start.sh start
 ```
 
 Open the printed URL (e.g. `http://192.168.1.10:19090`) in a browser on the LAN.
+
+## Install as systemd service (auto-start on boot)
+
+```bash
+chmod +x install.sh
+sudo ./install.sh            # install to /opt/proclite, register & start proclite.service
+sudo ./install.sh status     # check systemd status
+sudo ./install.sh uninstall  # stop, disable, and remove unit file
+```
+
+Optional env overrides: `INSTALL_DIR=/opt/proclite`, `SERVICE_NAME=proclite`,
+`SERVICE_USER=root`, `HOST=0.0.0.0`, `PORT=19090`, `PYTHON=/path/to/python3`.
 
 ## Python runtime selection
 
