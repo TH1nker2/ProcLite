@@ -2,6 +2,11 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-11
+
+### Changed
+- Change default listening port from `8080` to `19090` in `server.py` and `start.sh`.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

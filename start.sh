@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ProcLite one-click management script: start | stop | restart | status
-# Environment overrides: HOST (default 0.0.0.0), PORT (default 8080),
+# Environment overrides: HOST (default 0.0.0.0), PORT (default 19090),
 # PYTHON (explicit interpreter path).
 set -u
 
 cd "$(dirname "$0")" || exit 1
 APP_DIR="$(pwd)"
 HOST="${HOST:-0.0.0.0}"
-PORT="${PORT:-8080}"
+PORT="${PORT:-19090}"
 DATA_DIR="$APP_DIR/data"
 LOG_DIR="$APP_DIR/logs"
 PID_FILE="$LOG_DIR/proclite.pid"

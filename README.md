@@ -4,20 +4,20 @@ Lightweight, offline, read-only web process monitor and recorder for Linux
 (amd64 / arm64). Backend uses only the Python 3.8+ standard library; frontend is
 plain HTML/CSS/JS with hand-written canvas charts. No external network access.
 
-Version: `0.1.0` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
+Version: `0.1.1` (SemVer, see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Quick start
 
 ```bash
 chmod +x start.sh
-./start.sh            # start (default HOST=0.0.0.0 PORT=8080)
+./start.sh            # start (default HOST=0.0.0.0 PORT=19090)
 PORT=9090 ./start.sh start
 ./start.sh status
 ./start.sh stop
 ./start.sh restart
 ```
 
-Open the printed URL (e.g. `http://192.168.1.10:8080`) in a browser on the LAN.
+Open the printed URL (e.g. `http://192.168.1.10:19090`) in a browser on the LAN.
 
 ## Python runtime selection
 

@@ -16,7 +16,7 @@ import exporter
 from collector import Collector
 from recorder import Recorder, RecorderError, build_summary
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.realpath(os.path.join(BASE_DIR, "static"))
@@ -256,7 +256,7 @@ class ProcLiteServer(ThreadingHTTPServer):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="ProcLite process monitor")
     parser.add_argument("--host", default=os.environ.get("HOST", "0.0.0.0"))
-    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "19090")))
     parser.add_argument("--db", default=DB_PATH)
     args = parser.parse_args(argv)
 
