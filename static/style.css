@@ -42,6 +42,9 @@ main { padding: 12px 16px; }
 #ppidFilter { width: 110px; }
 .chk-label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
 .tree-prefix { font-family: ui-monospace, Menlo, Consolas, monospace; color: #94a3b8; white-space: pre; }
+.tree-badge { margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #e2e8f0; color: #475569; font-size: 11px; }
+.tree-sub { display: block; font-size: 11px; color: #64748b; font-weight: 400; }
+.subtree-bar { margin-top: 6px; padding: 5px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 12px; color: #334155; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .subhead { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
 .subhead h4 { margin: 0; }
 .mini-btn { padding: 2px 8px; font-size: 11px; }

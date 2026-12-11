@@ -292,8 +292,31 @@ class Collector(object):
                 for p in self._processes
                 if p["ppid"] == pid
             ]
+            # BFS over the snapshot to compute subtree totals (guard against cycles).
+            by_ppid = {}
+            for p in self._processes:
+                by_ppid.setdefault(p["ppid"], []).append(p)
+            seen = {pid}
+            queue = list(by_ppid.get(pid, []))
+            descendants = 0
+            total_cpu = raw["cpu_percent"]
+            total_rss = raw["rss_mb"]
+            while queue:
+                cur = queue.pop(0)
+                if cur["pid"] in seen:
+                    continue
+                seen.add(cur["pid"])
+                descendants += 1
+                total_cpu += cur["cpu_percent"]
+                total_rss += cur["rss_mb"]
+                queue.extend(by_ppid.get(cur["pid"], []))
         children.sort(key=lambda c: c["pid"])
         proc["children"] = children
+        proc["subtree"] = {
+            "descendant_count": descendants,
+            "total_cpu_percent": round(total_cpu, 2),
+            "total_rss_mb": round(total_rss, 2),
+        }
         proc["uid"] = read_uid(pid)
         proc["cwd"] = read_cwd(pid)
         proc["fd_count"] = read_fd_count(pid)

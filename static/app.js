@@ -151,12 +151,31 @@
       });
     }
 
+    // Precompute subtree totals (self + all descendants) with cycle guard.
+    var totals = {};
+    function calcSubtree(p, stack) {
+      if (totals[p.pid]) { return totals[p.pid]; }
+      var res = { count: 0, cpu: p.cpu_percent, rss: p.rss_mb };
+      stack[p.pid] = true;
+      (children[p.pid] || []).forEach(function (c) {
+        if (stack[c.pid]) { return; }
+        var sub = calcSubtree(c, stack);
+        res.count += 1 + sub.count;
+        res.cpu += sub.cpu;
+        res.rss += sub.rss;
+      });
+      delete stack[p.pid];
+      totals[p.pid] = res;
+      return res;
+    }
+    state.procs.forEach(function (p) { calcSubtree(p, {}); });
+
     var out = [], seen = {};
     function walk(p, guide, isLast, isRoot) {
       if (seen[p.pid]) { return; }
       seen[p.pid] = true;
       var prefix = isRoot ? "" : guide + (isLast ? "└─ " : "├─ ");
-      out.push({ proc: p, prefix: prefix });
+      out.push({ proc: p, prefix: prefix, subtree: totals[p.pid] });
       var kids = (children[p.pid] || []).filter(function (c) {
         return (!allowed || allowed[c.pid]) && !seen[c.pid];
       });
@@ -170,16 +189,21 @@
   function renderProcs() {
     var rows = visibleProcs().map(function (item) {
       var p = item.proc;
+      var sub = item.subtree;
+      var hasSub = sub && sub.count > 0;
       var checked = state.selected[p.pid] !== undefined ? " checked" : "";
       var active = p.pid === state.detailPid ? ' class="active"' : "";
       var cmd = p.cmdline || "[" + p.name + "]";
       var prefixHtml = item.prefix ? '<span class="tree-prefix">' + esc(item.prefix) + "</span>" : "";
+      var badgeHtml = hasSub ? '<span class="tree-badge" title="含 ' + sub.count + ' 个子孙进程">+' + sub.count + "</span>" : "";
+      var cpuSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.cpu.toFixed(1) + "</span>" : "";
+      var rssSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.rss.toFixed(1) + "</span>" : "";
       return "<tr data-pid=\"" + p.pid + "\"" + active + ">" +
         '<td class="chk"><input type="checkbox" data-pid="' + p.pid + '"' + checked + "></td>" +
         '<td class="num">' + p.pid + '</td><td class="num">' + p.ppid + "</td>" +
-        "<td>" + prefixHtml + esc(p.name) + "</td><td>" + esc(p.state) + "</td>" +
-        '<td class="num' + (p.cpu_percent >= 50 ? " hot" : "") + '">' + p.cpu_percent.toFixed(1) + "</td>" +
-        '<td class="num">' + p.rss_mb.toFixed(1) + '</td><td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
+        "<td>" + prefixHtml + esc(p.name) + badgeHtml + "</td><td>" + esc(p.state) + "</td>" +
+        '<td class="num' + (p.cpu_percent >= 50 ? " hot" : "") + '">' + p.cpu_percent.toFixed(1) + cpuSubHtml + "</td>" +
+        '<td class="num">' + p.rss_mb.toFixed(1) + rssSubHtml + '</td><td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
         '<td class="num">' + p.threads + '</td><td class="cmd" title="' + esc(cmd) + '">' + esc(cmd) + "</td></tr>";
     });
     $("procBody").innerHTML = rows.join("") || '<tr><td colspan="10" class="muted">无匹配进程</td></tr>';
@@ -255,8 +279,15 @@
       return "<dt>" + esc(it[0]) + "</dt><dd>" + esc(it[1] == null ? "-" : it[1]) + "</dd>";
     }).join("");
     var kids = d.children || [];
+    var sub = d.subtree;
     $("dChildrenWrap").classList.toggle("hidden", kids.length === 0);
     $("dChildrenTitle").textContent = "子进程 (" + kids.length + ")";
+    if (sub && sub.descendant_count > 0) {
+      $("dSubtreeSummary").textContent = "树总计(含自身+" + sub.descendant_count + "子孙): CPU " +
+        sub.total_cpu_percent.toFixed(2) + "% / RSS " + sub.total_rss_mb.toFixed(2) + " MB";
+    } else {
+      $("dSubtreeSummary").textContent = "";
+    }
     $("dChildren").innerHTML = kids.map(function (c) {
       return '<li data-pid="' + c.pid + '"><span>' + c.pid + " " + esc(c.name) + " (" + esc(c.state) +
         ')</span><span class="num">' + c.cpu_percent.toFixed(1) + "% / " + c.rss_mb.toFixed(1) + "MB</span></li>";
