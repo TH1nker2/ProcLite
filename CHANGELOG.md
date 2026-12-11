@@ -2,6 +2,11 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-11
+
+### Changed
+- Exclude `*.md` documentation files from release archive bundles in `.github/workflows/release.yml`.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added
