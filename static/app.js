@@ -74,7 +74,9 @@
   function refresh() {
     if (state.loading) { return; }
     state.loading = true;
-    var url = "/api/processes?sort=" + state.sort + "&order=" + state.order;
+    var url = (state.sort && state.order)
+      ? "/api/processes?sort=" + state.sort + "&order=" + state.order
+      : "/api/processes?sort=none&order=none";
     Promise.all([api("GET", "/api/system/summary"), api("GET", url)]).then(function (res) {
       renderSummary(res[0]);
       state.procs = res[1].processes;
@@ -222,7 +224,9 @@
     $("procBody").innerHTML = rows.join("") || '<tr><td colspan="10" class="muted">无匹配进程</td></tr>';
     document.querySelectorAll("#procTable th.sortable").forEach(function (th) {
       th.classList.remove("asc", "desc");
-      if (th.getAttribute("data-sort") === state.sort) { th.classList.add(state.order); }
+      if (state.sort && state.order && th.getAttribute("data-sort") === state.sort) {
+        th.classList.add(state.order);
+      }
     });
     updateSelInfo();
   }
@@ -280,9 +284,9 @@
       ["PID / PPID", d.pid + " / " + d.ppid],
       ["进程名", d.name], ["状态", fmtState(d.state)], ["UID", na(d.uid)],
       ["工作目录", na(d.cwd)], ["命令行", d.cmdline || "[" + d.name + "]"],
-      ["CPU%", d.cpu_percent.toFixed(2) + "%"],
+      ["CPU (%)", d.cpu_percent.toFixed(2) + "%"],
       ["物理内存 (RSS)", d.rss_mb.toFixed(2) + " MB"], ["虚拟内存 (VMS)", d.vms_mb.toFixed(2) + " MB"],
-      ["内存占比", d.mem_percent.toFixed(2) + "%"], ["线程数", d.threads],
+      ["内存占比 (%)", d.mem_percent.toFixed(2) + "%"], ["线程数", d.threads],
       ["打开 FD 数", na(d.fd_count)],
       ["IO 累计读", na(d.io_read_bytes, fmtBytes)], ["IO 累计写", na(d.io_write_bytes, fmtBytes)],
       ["IO 读速率", d.io_read_bytes == null ? "N/A" : na(d.io_read_rate, rate)],
@@ -306,7 +310,7 @@
         ')</span><span class="num">' + c.cpu_percent.toFixed(1) + "% / " + c.rss_mb.toFixed(1) + "MB</span></li>";
     }).join("");
     var h = state.history;
-    PLChart.draw($("dCpu"), { series: [{ name: "CPU%", color: "#2563eb", points: h.map(function (x) { return [x.ts, x.cpu]; }) }], xFormat: PLChart.timeFormat });
+    PLChart.draw($("dCpu"), { series: [{ name: "CPU (%)", color: "#2563eb", points: h.map(function (x) { return [x.ts, x.cpu]; }) }], xFormat: PLChart.timeFormat });
     PLChart.draw($("dRss"), { series: [{ name: "物理内存 MB", color: "#16a34a", points: h.map(function (x) { return [x.ts, x.rss]; }) }], xFormat: PLChart.timeFormat });
   }
 
@@ -383,14 +387,14 @@
       });
       var cards = [["开始 t0", fmtTs(s.t0_ts)], ["结束 t1", fmtTs(s.t1_ts)],
         ["持续时长", s.duration_sec.toFixed(1) + " s"], ["采样轮次 / 行数", s.sample_count + " / " + s.row_count],
-        ["峰值 CPU%", peakCpu ? peakCpu.peak_cpu_percent + "% (" + peakCpu.pid + " " + peakCpu.name + ")" : "-"],
+        ["峰值 CPU (%)", peakCpu ? peakCpu.peak_cpu_percent + "% (" + peakCpu.pid + " " + peakCpu.name + ")" : "-"],
         ["峰值物理内存", peakRss ? peakRss.peak_rss_mb + " MB (" + peakRss.pid + " " + peakRss.name + ")" : "-"]];
       $("pbSummary").innerHTML = cards.map(function (c) {
         return '<div class="card"><div class="k">' + esc(c[0]) + '</div><div class="v">' + esc(c[1]) + "</div></div>";
       }).join("");
       var cpu = PLChart.seriesFromSamples(d.samples, "cpu_percent");
       var rss = PLChart.seriesFromSamples(d.samples, "rss_mb");
-      PLChart.draw($("pbCpu"), { series: cpu, xFormat: PLChart.timeFormat, yLabel: "CPU %" });
+      PLChart.draw($("pbCpu"), { series: cpu, xFormat: PLChart.timeFormat, yLabel: "CPU (%)" });
       PLChart.draw($("pbRss"), { series: rss, xFormat: PLChart.timeFormat, yLabel: "物理内存 MB" });
       PLChart.legend($("pbCpuLegend"), cpu);
       PLChart.legend($("pbRssLegend"), rss);
@@ -469,8 +473,15 @@
     document.querySelectorAll("#procTable th.sortable").forEach(function (th) {
       th.addEventListener("click", function () {
         var key = th.getAttribute("data-sort");
-        if (state.sort === key) { state.order = state.order === "desc" ? "asc" : "desc"; }
-        else { state.sort = key; state.order = key === "pid" ? "asc" : "desc"; }
+        var first = key === "pid" ? "asc" : "desc";
+        var second = key === "pid" ? "desc" : "asc";
+        if (state.sort !== key) {
+          state.sort = key; state.order = first;
+        } else if (state.order === first) {
+          state.order = second;
+        } else {
+          state.sort = ""; state.order = "";
+        }
         refresh();
       });
     });

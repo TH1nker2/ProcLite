@@ -2,6 +2,12 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] - 2026-12-11
+
+### Changed
+- Format CPU and memory percentage column/chart labels with parentheses (`CPU (%)`, `内存占比 (%)`) across the web UI and offline HTML report.
+- Support three-state column sorting (`desc` / `asc` / unsorted `none`) in `/api/processes` and the process table UI.
+
 ## [0.4.2] - 2026-12-11
 
 ### Changed

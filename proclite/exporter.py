@@ -125,7 +125,7 @@ details summary{cursor:pointer;font-weight:600;font-size:15px}
 <header><h1>ProcLite 录制报告：<span id="title"></span></h1><p id="sub"></p></header>
 <main>
 <div class="cards" id="cards"></div>
-<section><h2>CPU% 随时间变化（单核满载 = 100%）</h2><canvas id="cpu"></canvas><div id="cpuLegend"></div></section>
+<section><h2>CPU (%) 随时间变化（单核满载 = 100%）</h2><canvas id="cpu"></canvas><div id="cpuLegend"></div></section>
 <section><h2>物理内存 RSS (MB) 随时间变化</h2><canvas id="rss"></canvas><div id="rssLegend"></div></section>
 <section><h2>进程统计</h2><div class="scroll"><table id="stats"></table></div></section>
 <section><details><summary>采样明细（<span id="rowCount"></span> 行）</summary><div class="scroll"><table id="detail"></table></div></details></section>
@@ -143,16 +143,16 @@ document.getElementById("title").textContent=t.name;
 document.getElementById("sub").textContent="任务 #"+t.id+" · 模式 "+t.target_mode+" "+t.target_value+" · 状态 "+t.status+" · 导出于 "+D.generated_at;
 var peakCpu=0,peakRss=0,peakCpuName="-",peakRssName="-";
 s.processes.forEach(function(p){if(p.peak_cpu_percent>=peakCpu){peakCpu=p.peak_cpu_percent;peakCpuName=p.pid+" "+p.name;}if(p.peak_rss_mb>=peakRss){peakRss=p.peak_rss_mb;peakRssName=p.pid+" "+p.name;}});
-var cards=[["开始 t0",fmtTs(s.t0_ts)],["结束 t1",fmtTs(s.t1_ts)],["持续时长",s.duration_sec.toFixed(1)+" s"],["采样间隔 / 轮次",s.interval_sec+" s / "+s.sample_count],["峰值 CPU%",peakCpu.toFixed(2)+"% ("+peakCpuName+")"],["峰值物理内存",peakRss.toFixed(2)+" MB ("+peakRssName+")"]];
+var cards=[["开始 t0",fmtTs(s.t0_ts)],["结束 t1",fmtTs(s.t1_ts)],["持续时长",s.duration_sec.toFixed(1)+" s"],["采样间隔 / 轮次",s.interval_sec+" s / "+s.sample_count],["峰值 CPU (%)",peakCpu.toFixed(2)+"% ("+peakCpuName+")"],["峰值物理内存",peakRss.toFixed(2)+" MB ("+peakRssName+")"]];
 document.getElementById("cards").innerHTML=cards.map(function(c){return '<div class="card"><div class="k">'+esc(c[0])+'</div><div class="v">'+esc(c[1])+'</div></div>';}).join("");
 function chart(id,field,label){var series=PLChart.seriesFromSamples(D.samples,field);PLChart.draw(document.getElementById(id),{series:series,xFormat:PLChart.timeFormat,yLabel:label});PLChart.legend(document.getElementById(id+"Legend"),series);}
-function drawAll(){chart("cpu","cpu_percent","CPU %");chart("rss","rss_mb","物理内存 MB");}
+function drawAll(){chart("cpu","cpu_percent","CPU (%)");chart("rss","rss_mb","物理内存 MB");}
 drawAll();window.addEventListener("resize",drawAll);
-var sh='<tr><th>PID</th><th class="l">进程名</th><th>点数</th><th>平均 CPU%</th><th>峰值 CPU%</th><th>平均物理内存 MB</th><th>峰值物理内存 MB</th></tr>';
+var sh='<tr><th>PID</th><th class="l">进程名</th><th>点数</th><th>平均 CPU (%)</th><th>峰值 CPU (%)</th><th>平均物理内存 MB</th><th>峰值物理内存 MB</th></tr>';
 s.processes.forEach(function(p){sh+="<tr><td>"+p.pid+'</td><td class="l">'+esc(p.name)+"</td><td>"+p.points+"</td><td>"+p.avg_cpu_percent+"</td><td>"+p.peak_cpu_percent+"</td><td>"+p.avg_rss_mb+"</td><td>"+p.peak_rss_mb+"</td></tr>";});
 document.getElementById("stats").innerHTML=sh;
 document.getElementById("rowCount").textContent=D.samples.length;
-var rows=['<tr><th class="l">时间</th><th>elapsed_sec</th><th>PID</th><th class="l">进程名</th><th class="l">状态</th><th>CPU%</th><th>物理内存 MB</th><th>内存占比%</th><th>线程</th><th>IO 读</th><th>IO 写</th></tr>'];
+var rows=['<tr><th class="l">时间</th><th>elapsed_sec</th><th>PID</th><th class="l">进程名</th><th class="l">状态</th><th>CPU (%)</th><th>物理内存 MB</th><th>内存占比 (%)</th><th>线程</th><th>IO 读</th><th>IO 写</th></tr>'];
 D.samples.forEach(function(r){rows.push('<tr><td class="l">'+fmtTs(r.ts)+"</td><td>"+(r.ts-s.t0_ts).toFixed(3)+"</td><td>"+r.pid+'</td><td class="l">'+esc(r.name)+'</td><td class="l">'+esc(fmtSt(r.state))+"</td><td>"+r.cpu_percent+"</td><td>"+r.rss_mb+"</td><td>"+r.mem_percent+"</td><td>"+r.threads+"</td><td>"+(r.io_read_bytes==null?"N/A":r.io_read_bytes)+"</td><td>"+(r.io_write_bytes==null?"N/A":r.io_write_bytes)+"</td></tr>");});
 document.getElementById("detail").innerHTML=rows.join("");
 })();
