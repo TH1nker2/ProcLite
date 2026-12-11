@@ -68,7 +68,7 @@ jobs:
 
       - name: Assemble offline bundle (${{ matrix.arch }})
         run: |
-          cp start.sh README.md CHANGELOG.md PRD.md dist/proclite/
+          cp start.sh dist/proclite/
           cp -r proclite static dist/proclite/
           chmod +x dist/proclite/start.sh
           cd dist
