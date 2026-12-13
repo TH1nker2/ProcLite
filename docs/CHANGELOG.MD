@@ -2,6 +2,12 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-13
+
+### Changed
+- Move `start.sh` and `install.sh` into `scripts/` and `CHANGELOG.MD` and `PRD.MD` into `docs/`, while keeping release bundles and `/opt/proclite` installations flattened at root.
+- Standardize all Markdown filenames to uppercase `.MD` and point `GEMINI.MD` to `AGENTS.MD`.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added

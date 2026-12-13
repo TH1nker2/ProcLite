@@ -4,7 +4,7 @@ Lightweight, offline, read-only web process monitor and recorder for Linux
 (amd64 / arm64). Backend uses only the Python 3.8+ standard library; frontend is
 plain HTML/CSS/JS with hand-written canvas charts. No external network access.
 
-Version: `0.5.0` (SemVer, see [docs/CHANGELOG.MD](docs/CHANGELOG.MD)).
+Version: `0.5.1` (SemVer, see [docs/CHANGELOG.MD](docs/CHANGELOG.MD)).
 
 ## Quick start
 
