@@ -1,6 +1,6 @@
 # PRD：Linux ARM64 内网轻量级进程监控与录制工具（ProcLite）
 
-> **致 AI 编程助手（Execution Directive）**：本文档为可直接执行的工程规格说明书。请配合根目录的 `GEMINI.md` 规范，严格遵守「零外部依赖」「纯内网零外联」「Linux ARM64 兼容」「极简免登录」四项硬性红线，优先保障代码简洁、稳定、可一键运行，不要自行扩展未提及的功能。
+> **致 AI 编程助手（Execution Directive）**：本文档为可直接执行的工程规格说明书。请配合根目录的 `AGENTS.MD` 规范，严格遵守「零外部依赖」「纯内网零外联」「Linux ARM64 兼容」「极简免登录」四项硬性红线，优先保障代码简洁、稳定、可一键运行，不要自行扩展未提及的功能。
 
 ---
 
@@ -181,8 +181,9 @@ CREATE INDEX IF NOT EXISTS idx_samples_task_ts ON recording_samples(task_id, ts)
 
 ```text
 proclite/
-├── GEMINI.md                # Antigravity 项目开发与验收规范
-├── PRD.md                   # 产品需求规格说明书
+├── AGENTS.MD                # 项目开发与验收规范
+├── GEMINI.MD                # 入口指引（指向 AGENTS.MD）
+├── PRD.MD                   # 产品需求规格说明书
 ├── start.sh                 # 一键启停与状态管理脚本（chmod +x）
 ├── server.py                # HTTP 服务入口与路由分发（ThreadingHTTPServer）
 ├── collector.py             # Linux /proc 指标采集器（ARM64 页大小与时间片适配）
