@@ -1,7 +1,7 @@
 # AGENTS.MD — ProcLite 项目规则与执行指南
 
 本项目是一个运行在 **Linux ARM64 纯内网环境** 下的轻量级网页版进程监控与录制工具（ProcLite）。
-在规划、编写、修改或测试任何代码前，请务必先完整阅读同目录下的 [`PRD.MD`](./PRD.MD)，并严格遵守本文件定义的所有红线与验证流程。
+在规划、编写、修改或测试任何代码前，请务必先完整阅读 [`docs/PRD.MD`](./docs/PRD.MD)，并严格遵守本文件定义的所有红线与验证流程。
 
 ---
 
@@ -19,16 +19,16 @@
    * **防 PID 复用**：CPU% 增量计算缓存键必须是 `(pid, starttime)`，不能只用 `pid`。
    * **容错降级**：遍历 `/proc` 时必须捕获 `FileNotFoundError`、`ProcessLookupError`、`PermissionError`、`OSError`；无权读取的 `io`/`fd`/`cwd` 返回 `None`（前端展示 `N/A`），绝不抛出 HTTP 500。
 4. **安全与契约红线**：
-   * **绝对只读**：严禁实现 Kill 进程、调整优先级、执行 Shell 命令、登录鉴权等 `PRD.MD` 第 4 节明确排除的功能。
+   * **绝对只读**：严禁实现 Kill 进程、调整优先级、执行 Shell 命令、登录鉴权等 `docs/PRD.MD` 第 4 节明确排除的功能。
    * **防目录穿越**：静态文件托管必须校验 `os.path.realpath` 位于 `static/` 目录内。
-   * **契约对齐**：所有 API 路由、查询参数、返回字段及 SQLite 表结构必须严格匹配 `PRD.MD` 第 5、6 节，不得擅自改名或删减。
+   * **契约对齐**：所有 API 路由、查询参数、返回字段及 SQLite 表结构必须严格匹配 `docs/PRD.MD` 第 5、6 节，不得擅自改名或删减。
    * **代码完整性**：禁止输出 `TODO`、`# 省略` 或占位逻辑，每个文件必须完整可运行。
 
 ---
 
 ## 2. 分步开发顺序
 
-请先通读 `PRD.MD` 并制定简洁的实施计划（Implementation Plan），再严格按以下 5 个阶段依次编码与验证：
+请先通读 `docs/PRD.MD` 并制定简洁的实施计划（Implementation Plan），再严格按以下 5 个阶段依次编码与验证：
 
 ### Phase 1：`collector.py`（核心采集器）
 * 读取 `/proc/stat`、`/proc/meminfo`、`/proc/loadavg` 与 `/proc/{pid}/*`。
@@ -41,21 +41,21 @@
 * 支持 `pids`、`name_filter`、`top_n` 三种录制模式，支持手动/定时停止；限制并发录制上限 3 个、单次最大采样轮次 86400；目标进程中途退出时记录 `state='EXITED'` 且指标置 `0`。
 
 ### Phase 3：`exporter.py`（三格式离线导出）
-* **CSV**：`utf-8-sig`（带 UTF-8 BOM），列完全对齐 `PRD.MD` 第 3.4 节。
+* **CSV**：`utf-8-sig`（带 UTF-8 BOM），列完全对齐 `docs/PRD.MD` 第 3.4 节。
 * **XLS**：纯标准库生成 SpreadsheetML（Excel 2003 XML），含 `Summary` 与 `Samples` 两个表；所有字符串字段必须做 XML 转义（`xml.sax.saxutils.escape`）。
 * **HTML 离线报告**：单文件自包含，内联 CSS/JS/JSON 数据（对内嵌 JSON 中的 `</script>` 做转义），用原生 Canvas/SVG 绘制多进程 `CPU%` 和 `RSS (MB)` 折线图，支持鼠标悬停 Tooltip 与底部可折叠明细表。
 
 ### Phase 4：`server.py` 与 `static/` 前端
-* `server.py` 基于 `http.server.ThreadingHTTPServer`，实现 `PRD.MD` 第 6 节全部 9 个 API 与静态资源托管，统一返回 `{"error": "..."}` 错误结构，优雅处理 `SIGINT`/`SIGTERM`。
+* `server.py` 基于 `http.server.ThreadingHTTPServer`，实现 `docs/PRD.MD` 第 6 节全部 9 个 API 与静态资源托管，统一返回 `{"error": "..."}` 错误结构，优雅处理 `SIGINT`/`SIGTERM`。
 * `static/index.html`、`static/style.css`、`static/app.js` 实现：
   * 顶部系统状态栏 + 实时进程列表（搜索、表头排序、1s/2s/5s/暂停刷新、勾选加入录制）。
   * 单进程详情面板（含最近 60 点实时 CPU%/RSS 原生 Canvas 折线图）。
   * 录制任务面板（新建、停止、回放趋势图、导出 CSV/XLS/HTML、删除）。
 
-### Phase 5：`start.sh`（一键启停脚本）
+### Phase 5：`scripts/start.sh`（一键启停脚本）
 * 支持 `start`（默认）、`stop`、`restart`、`status` 命令，支持 `HOST` 和 `PORT` 环境变量覆盖。
 * 启动前自检 `/proc/stat`、打印 `uname -m`、检查 `python3 >= 3.8` 与 `sqlite3`、检查端口占用，自动创建 `data/` 与 `logs/`，`nohup` 后台启动并输出内网访问地址与 PID。
-* 赋予可执行权限（`chmod +x start.sh`）。
+* 赋予可执行权限（`chmod +x scripts/start.sh`）。
 
 ---
 
@@ -68,9 +68,9 @@
    * 执行 `grep -rnE "https?://" static/ exporter.py`，确认无外部 CDN/字体/脚本链接（仅允许 Excel XML 命名空间声明 `urn:schemas-microsoft-com:office:spreadsheet`）。
    * 确认 `collector.py` 使用了 `SC_PAGESIZE`、`SC_CLK_TCK` 与 `rfind(')')`。
 2. **脚本生命周期验证**：
-   * 执行 `PORT=18080 ./start.sh start`，确认启动成功并写入 `logs/proclite.pid`。
-   * 执行 `PORT=18080 ./start.sh status`，确认输出运行中状态。
-   * 再次执行 `PORT=18080 ./start.sh start`，确认能拦截重复启动/端口占用并安全退出（不产生多实例）。
+   * 执行 `PORT=18080 ./scripts/start.sh start`，确认启动成功并写入 `logs/proclite.pid`。
+   * 执行 `PORT=18080 ./scripts/start.sh status`，确认输出运行中状态。
+   * 再次执行 `PORT=18080 ./scripts/start.sh start`，确认能拦截重复启动/端口占用并安全退出（不产生多实例）。
 3. **API 与录制端到端验证**：
    * 用 `curl` 验证 `GET /api/system/summary`、`GET /api/processes`、`GET /api/processes/<server_pid>` 返回 HTTP 200 且字段完整。
    * 调用 `POST /api/recordings` 对当前服务 PID 创建 `interval_sec=1, duration_sec=3` 的定时录制，等待 4 秒后请求 `GET /api/recordings/<id>`，确认状态为 `COMPLETED` 且 `sample_count >= 2`。
@@ -80,5 +80,5 @@
      * 校验 `.xls` 可被 `xml.etree.ElementTree.parse()` 正常解析，且包含 `Summary` 与 `Samples` 两个表。
      * 校验 `.html` 非空、含采样数据且不含外域 `http://` / `https://` 资源引用。
 5. **收尾清理**：
-   * 执行 `./start.sh stop` 确认进程优雅退出且 PID 文件清除。
+   * 执行 `./scripts/start.sh stop` 确认进程优雅退出且 PID 文件清除。
    * 删除 `/tmp/` 下的测试导出文件与 `./data/proclite.db` 中的测试脏数据，保持工作区干净。
