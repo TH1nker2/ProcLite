@@ -30,7 +30,7 @@
    * 无用户系统、无登录页、无权限控制，启动后局域网内访问对应 IP 和端口即可直接使用。
    * 仅做只读查询与录制，**严禁**提供 Kill 进程、修改优先级、执行 Shell 命令等写操作接口。
 5. **一键启动**：
-   * 根目录提供 `start.sh` 脚本，无需手动配置环境即可一键启停与查看状态。
+   * `scripts/` 目录提供 `start.sh` 脚本（发布打包与安装时置于根目录），无需手动配置环境即可一键启停与查看状态。
 
 ---
 
@@ -183,8 +183,12 @@ CREATE INDEX IF NOT EXISTS idx_samples_task_ts ON recording_samples(task_id, ts)
 proclite/
 ├── AGENTS.MD                # 项目开发与验收规范
 ├── GEMINI.MD                # 入口指引（指向 AGENTS.MD）
-├── PRD.MD                   # 产品需求规格说明书
-├── start.sh                 # 一键启停与状态管理脚本（chmod +x）
+├── docs/
+│   ├── CHANGELOG.MD         # 版本变更日志
+│   └── PRD.MD               # 产品需求规格说明书
+├── scripts/
+│   ├── start.sh             # 一键启停与状态管理脚本（chmod +x）
+│   └── install.sh           # systemd 服务安装脚本（chmod +x）
 ├── server.py                # HTTP 服务入口与路由分发（ThreadingHTTPServer）
 ├── collector.py             # Linux /proc 指标采集器（ARM64 页大小与时间片适配）
 ├── recorder.py              # 后台录制线程管理器与 SQLite 持久化
@@ -197,20 +201,20 @@ proclite/
 └── logs/                    # 运行时自动创建（存放 server.log 与 proclite.pid）
 ```
 
-### 7.2 `start.sh` 脚本行为规范
+### 7.2 `scripts/start.sh` 脚本行为规范
 
-* **命令接口**：
-  * `./start.sh` 或 `./start.sh start`：后台启动服务（`nohup`），输出监听地址（自动探测本机内网 IP，如 `http://192.168.1.10:8080`）与 PID。
-  * `./start.sh stop`：根据 `logs/proclite.pid` 优雅停止服务并清理 PID 文件。
-  * `./start.sh restart`：先停后启。
-  * `./start.sh status`：显示当前运行状态、PID 与端口。
+* **命令接口**（仓库内通过 `./scripts/start.sh` 执行；发布包与 `/opt/proclite` 安装目录中位于根目录 `./start.sh`）：
+  * `./scripts/start.sh` 或 `./scripts/start.sh start`：后台启动服务（`nohup`），输出监听地址（自动探测本机内网 IP，如 `http://192.168.1.10:8080`）与 PID。
+  * `./scripts/start.sh stop`：根据 `logs/proclite.pid` 优雅停止服务并清理 PID 文件。
+  * `./scripts/start.sh restart`：先停后启。
+  * `./scripts/start.sh status`：显示当前运行状态、PID 与端口。
 * **可配置环境变量**：
-  * `HOST`（默认 `0.0.0.0`）、`PORT`（默认 `8080`）。支持 `PORT=9090 ./start.sh start`。
+  * `HOST`（默认 `0.0.0.0`）、`PORT`（默认 `8080`）。支持 `PORT=9090 ./scripts/start.sh start`。
 * **启动前自检**：
   1. 检查当前系统存在 `/proc/stat`（确认运行在 Linux 环境），并打印 `uname -m` 架构信息。
   2. 检查 `python3` 是否存在且版本大于等于 `3.8`，并检测标准库 `sqlite3` 可用性。
   3. 检查目标端口是否已被占用，若被占用则给出明确提示并退出（退出码非 0）。
-  4. 自动创建 `data/` 与 `logs/` 目录，确保脚本在任意工作路径下执行均能正确定位项目根目录（使用 `cd "$(dirname "$0")"`）。
+  4. 自动创建 `data/` 与 `logs/` 目录，确保脚本在任意工作路径下执行（无论位于仓库 `scripts/` 或发布包根目录）均能正确定位项目根目录。
 
 ---
 
@@ -234,8 +238,8 @@ proclite/
 交付代码前，需按以下条目逐一验证：
 
 * [ ] **离线纯净度验证**：在无互联网的内网环境打开网页，开启浏览器 DevTools Network 面板刷新页面与导出报告，**0 个外域请求**，**0 个 404 资源错误**。
-* [ ] **零依赖启动验证**：在未安装任何第三方 Python 包的 Linux ARM64 环境下，仅执行 `./start.sh` 即可成功启动并可通过局域网浏览器访问。
+* [ ] **零依赖启动验证**：在未安装任何第三方 Python 包的 Linux ARM64 环境下，仅执行 `./scripts/start.sh`（或发布包根目录 `./start.sh`）即可成功启动并可通过局域网浏览器访问。
 * [ ] **ARM64 指标准确性**：验证 `collector.py` 使用 `os.sysconf("SC_PAGESIZE")` 与 `os.sysconf("SC_CLK_TCK")`，页面显示的 RSS 内存和 CPU% 与系统 `top` 命令基本一致。
 * [ ] **录制闭环验证**：选定 2 个进程执行手动录制（`t0` 至 `t1`）和 10 秒定时录制，数据正常落库；服务重启后历史记录仍在。
 * [ ] **三格式导出验证**：分别导出 `.csv`、`.xls`、`.html` 文件；CSV 与 XLS 在离线 Excel 中打开无乱码且数据完整；HTML 报告在离线浏览器双击打开后可正常渲染 CPU 与内存折线图。
-* [ ] **脚本健壮性**：依次执行 `./start.sh start` -> `./start.sh status` -> `./start.sh stop`，重复启动不会产生僵尸或重复进程。
+* [ ] **脚本健壮性**：依次执行 `./scripts/start.sh start` -> `./scripts/start.sh status` -> `./scripts/start.sh stop`，重复启动不会产生僵尸或重复进程。

@@ -4,17 +4,19 @@ Lightweight, offline, read-only web process monitor and recorder for Linux
 (amd64 / arm64). Backend uses only the Python 3.8+ standard library; frontend is
 plain HTML/CSS/JS with hand-written canvas charts. No external network access.
 
-Version: `0.5.0` (SemVer, see [CHANGELOG.MD](CHANGELOG.MD)).
+Version: `0.5.0` (SemVer, see [docs/CHANGELOG.MD](docs/CHANGELOG.MD)).
 
 ## Quick start
 
+From the repository root (in release archives and `/opt/proclite`, `start.sh` and `install.sh` are placed at the root):
+
 ```bash
-chmod +x start.sh
-./start.sh            # start (default HOST=0.0.0.0 PORT=19090)
-PORT=9090 ./start.sh start
-./start.sh status
-./start.sh stop
-./start.sh restart
+chmod +x scripts/start.sh
+./scripts/start.sh            # start (default HOST=0.0.0.0 PORT=19090)
+PORT=9090 ./scripts/start.sh start
+./scripts/start.sh status
+./scripts/start.sh stop
+./scripts/start.sh restart
 ```
 
 Open the printed URL (e.g. `http://192.168.1.10:19090`) in a browser on the LAN.
@@ -22,10 +24,10 @@ Open the printed URL (e.g. `http://192.168.1.10:19090`) in a browser on the LAN.
 ## Install as systemd service (auto-start on boot)
 
 ```bash
-chmod +x install.sh
-sudo ./install.sh            # install to /opt/proclite, register & start proclite.service
-sudo ./install.sh status     # check systemd status
-sudo ./install.sh uninstall  # stop, disable, and remove unit file
+chmod +x scripts/install.sh
+sudo ./scripts/install.sh            # install to /opt/proclite, register & start proclite.service
+sudo ./scripts/install.sh status     # check systemd status
+sudo ./scripts/install.sh uninstall  # stop, disable, and remove unit file
 ```
 
 Optional env overrides: `INSTALL_DIR=/opt/proclite`, `SERVICE_NAME=proclite`,
@@ -33,14 +35,14 @@ Optional env overrides: `INSTALL_DIR=/opt/proclite`, `SERVICE_NAME=proclite`,
 
 ## Python runtime selection
 
-`start.sh` picks the interpreter in this order:
+`scripts/start.sh` (or `start.sh` in release bundles) picks the interpreter in this order:
 
 1. `PYTHON=/path/to/python3` environment variable;
 2. bundled runtime `runtime/$(uname -m)/bin/python3` (e.g. `runtime/x86_64/`,
    `runtime/aarch64/`) — reserved for the offline multi-arch package;
 3. `python3` on `PATH`.
 
-All other files (`*.py`, `static/`, `start.sh`) are architecture independent.
+All other files (`*.py`, `static/`, `scripts/*.sh`) are architecture independent.
 
 ## Layout
 
@@ -51,6 +53,8 @@ All other files (`*.py`, `static/`, `start.sh`) are architecture independent.
 | `proclite/recorder.py` | Recording tasks and SQLite persistence (`data/proclite.db`) |
 | `proclite/exporter.py` | CSV (UTF-8 BOM), SpreadsheetML `.xls`, offline HTML report |
 | `static/` | Web UI (`index.html`, `style.css`, `app.js`, `chart.js`) |
+| `scripts/` | Management and installer scripts (`start.sh`, `install.sh`) |
+| `docs/` | Project documentation (`PRD.MD`, `CHANGELOG.MD`) |
 | `tests/` | stdlib `unittest` suite |
 | `data/`, `logs/` | Created at runtime |
 

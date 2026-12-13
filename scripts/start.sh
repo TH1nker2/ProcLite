@@ -4,8 +4,15 @@
 # PYTHON (explicit interpreter path).
 set -u
 
-cd "$(dirname "$0")" || exit 1
-APP_DIR="$(pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -d "$SCRIPT_DIR/proclite" ]; then
+    APP_DIR="$SCRIPT_DIR"
+elif [ -d "$SCRIPT_DIR/../proclite" ]; then
+    APP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+    APP_DIR="$SCRIPT_DIR"
+fi
+cd "$APP_DIR" || exit 1
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-19090}"
 DATA_DIR="$APP_DIR/data"

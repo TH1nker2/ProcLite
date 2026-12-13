@@ -9,7 +9,14 @@
 #   PYTHON       (explicit python3 path)
 set -u
 
-SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -d "$SCRIPT_DIR/proclite" ]; then
+    SRC_DIR="$SCRIPT_DIR"
+elif [ -d "$SCRIPT_DIR/../proclite" ]; then
+    SRC_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+    SRC_DIR="$SCRIPT_DIR"
+fi
 INSTALL_DIR="${INSTALL_DIR:-/opt/proclite}"
 SERVICE_NAME="${SERVICE_NAME:-proclite}"
 SERVICE_USER="${SERVICE_USER:-root}"
@@ -76,7 +83,11 @@ copy_files() {
     if [ "$real_src" != "$real_dst" ]; then
         info "copying files to $INSTALL_DIR"
         rm -rf "$INSTALL_DIR/proclite" "$INSTALL_DIR/static"
-        cp -a "$SRC_DIR/proclite" "$SRC_DIR/static" "$SRC_DIR/start.sh" "$SRC_DIR/install.sh" "$INSTALL_DIR/" \
+        local start_sh="$SRC_DIR/start.sh"
+        local install_sh="$SRC_DIR/install.sh"
+        [ -f "$SRC_DIR/scripts/start.sh" ] && start_sh="$SRC_DIR/scripts/start.sh"
+        [ -f "$SRC_DIR/scripts/install.sh" ] && install_sh="$SRC_DIR/scripts/install.sh"
+        cp -a "$SRC_DIR/proclite" "$SRC_DIR/static" "$start_sh" "$install_sh" "$INSTALL_DIR/" \
             || fail "failed to copy application files"
         if [ -d "$SRC_DIR/runtime" ]; then
             rm -rf "$INSTALL_DIR/runtime"
