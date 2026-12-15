@@ -4,7 +4,7 @@ Lightweight, offline, read-only web process monitor and recorder for Linux
 (amd64 / arm64). Backend uses only the Python 3.8+ standard library; frontend is
 plain HTML/CSS/JS with hand-written canvas charts. No external network access.
 
-Version: `0.5.2` (SemVer, see [docs/CHANGELOG.MD](docs/CHANGELOG.MD)).
+Version: `0.5.3` (SemVer, see [docs/CHANGELOG.MD](docs/CHANGELOG.MD)).
 
 ## Quick start
 
@@ -80,7 +80,10 @@ Process rows also expose per-process disk I/O from `/proc/{pid}/io`:
 `io_read_bytes`, `io_write_bytes` (cumulative bytes) and `io_read_rate`,
 `io_write_rate` (bytes/s). Linux `/proc` does not expose per-process network
 byte counters, so `net_recv_rate`/`net_send_rate` are `null` and the UI shows
-`N/A`. RSS is read from `/proc/{pid}/statm`, matching `top`'s `RES` column.
+`N/A`. RSS (`rss_mb`) is read from `/proc/{pid}/statm` resident pages, matching
+`top`'s `RES` column. `shared_mb` and `private_mb` (`rss_mb - shared_mb`) are
+also returned; `private_mb` matches the memory column of Kylin/UKUI system
+monitor (`glibtop` `resident - share`).
 
 ## Tests
 

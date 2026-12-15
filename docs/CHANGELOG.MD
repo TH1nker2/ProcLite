@@ -2,6 +2,13 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.3] - 2026-12-15
+
+### Fixed
+- Process name column no longer clips long names: widened the column, added full-name tooltip and allowed wrapping.
+- Kylin V10 desktop memory mismatch: Kylin/UKUI system monitor displays private resident memory (`resident - share`), not full RSS. Added `shared_mb` / `private_mb` (`rss_mb - shared_mb`) to the collector/API/detail panel and a "私有内存 (MB)" column matching Kylin's task manager, while keeping `rss_mb` aligned with `top` RES.
+- Recording list no longer leaves a large blank area on the right: flexible columns share remaining width and the operations column has a fixed width.
+
 ## [0.5.2] - 2026-12-15
 
 ### Fixed

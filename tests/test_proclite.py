@@ -30,6 +30,7 @@ class FakeCollector(object):
 
 def proc(pid, name="p", cpu=1.0, rss=10.0, cmd=""):
     return {"pid": pid, "ppid": 1, "name": name, "state": "S", "cpu_percent": cpu, "rss_mb": rss,
+            "shared_mb": 2.0, "private_mb": max(0.0, rss - 2.0),
             "mem_percent": 0.5, "threads": 2, "cmdline": cmd or name, "vms_mb": 20.0, "starttime": 1,
             "io_read_bytes": None, "io_write_bytes": None, "io_read_rate": None,
             "io_write_rate": None, "net_recv_rate": None, "net_send_rate": None}
@@ -98,7 +99,7 @@ class CollectorTests(unittest.TestCase):
     def test_unreadable_helpers_return_none(self):
         missing = 2 ** 30
         self.assertEqual(collector.read_io(missing), (None, None))
-        self.assertEqual(collector.read_statm(missing), (None, None))
+        self.assertEqual(collector.read_statm(missing), (None, None, None))
         self.assertIsNone(collector.read_fd_count(missing))
         self.assertIsNone(collector.read_cwd(missing))
         self.assertIsNone(collector.read_uid(missing))
@@ -110,9 +111,12 @@ class CollectorTests(unittest.TestCase):
         p = c.get_process(os.getpid())
         parts = open("/proc/%d/statm" % os.getpid()).read().split()
         expected_mb = int(parts[1]) * collector.PAGE_SIZE / 1048576.0
+        expected_private = (int(parts[1]) - int(parts[2])) * collector.PAGE_SIZE / 1048576.0
         self.assertAlmostEqual(p["rss_mb"], expected_mb, delta=0.05)
+        self.assertAlmostEqual(p["private_mb"], expected_private, delta=0.05)
+        self.assertAlmostEqual(p["rss_mb"] - p["shared_mb"], p["private_mb"], delta=0.05)
         for key in ("io_read_bytes", "io_write_bytes", "io_read_rate", "io_write_rate",
-                    "net_recv_rate", "net_send_rate"):
+                    "net_recv_rate", "net_send_rate", "shared_mb", "private_mb"):
             self.assertIn(key, p)
 
 

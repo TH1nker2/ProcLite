@@ -226,17 +226,22 @@
         ? "无权限读取 /proc/" + p.pid + "/io"
         : "累计读 " + fmtBytes(p.io_read_bytes || 0) + "，累计写 " + fmtBytes(p.io_write_bytes || 0);
       var netTitle = "Linux /proc 不提供按进程网络流量统计";
+      var privateMb = p.private_mb == null ? p.rss_mb : p.private_mb;
+      var privateTitle = "私有常驻内存 RSS - 共享内存（麒麟任务管理器口径）；RSS " +
+        p.rss_mb.toFixed(2) + " MB，共享 " + (p.shared_mb == null ? "N/A" : p.shared_mb.toFixed(2) + " MB");
       return "<tr data-pid=\"" + p.pid + "\"" + active + ">" +
         '<td class="chk"><input type="checkbox" data-pid="' + p.pid + '"' + checked + "></td>" +
         '<td class="num">' + p.pid + '</td><td class="num">' + p.ppid + "</td>" +
-        "<td>" + prefixHtml + esc(p.name) + badgeHtml + '</td><td title="内核状态码: ' + esc(p.state) + '">' + esc(fmtState(p.state)) + "</td>" +
+        '<td class="name-cell" title="' + esc(p.name) + '">' + prefixHtml + esc(p.name) + badgeHtml + '</td><td title="内核状态码: ' + esc(p.state) + '">' + esc(fmtState(p.state)) + "</td>" +
         '<td class="num' + (p.cpu_percent >= 50 ? " hot" : "") + '">' + p.cpu_percent.toFixed(1) + cpuSubHtml + "</td>" +
-        '<td class="num">' + p.rss_mb.toFixed(1) + rssSubHtml + '</td><td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
+        '<td class="num">' + p.rss_mb.toFixed(1) + rssSubHtml + '</td>' +
+        '<td class="num" title="' + esc(privateTitle) + '">' + privateMb.toFixed(1) + "</td>" +
+        '<td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
         '<td class="num" title="' + esc(ioTitle) + '">' + esc(fmtDiskIo(p)) + "</td>" +
         '<td class="num" title="' + esc(netTitle) + '">' + esc(fmtNetIo(p)) + "</td>" +
         '<td class="num">' + p.threads + '</td><td class="cmd" title="' + esc(cmd) + '">' + esc(cmd) + "</td></tr>";
     });
-    $("procBody").innerHTML = rows.join("") || '<tr><td colspan="12" class="muted">无匹配进程</td></tr>';
+    $("procBody").innerHTML = rows.join("") || '<tr><td colspan="13" class="muted">无匹配进程</td></tr>';
     document.querySelectorAll("#procTable th.sortable").forEach(function (th) {
       th.classList.remove("asc", "desc");
       if (state.sort && state.order && th.getAttribute("data-sort") === state.sort) {
@@ -300,7 +305,10 @@
       ["进程名", d.name], ["状态", fmtState(d.state)], ["UID", na(d.uid)],
       ["工作目录", na(d.cwd)], ["命令行", d.cmdline || "[" + d.name + "]"],
       ["CPU (%)", d.cpu_percent.toFixed(2) + "%"],
-      ["物理内存 (RSS)", d.rss_mb.toFixed(2) + " MB"], ["虚拟内存 (VMS)", d.vms_mb.toFixed(2) + " MB"],
+      ["物理内存 (RSS/top)", d.rss_mb.toFixed(2) + " MB"],
+      ["私有内存 (任务管理器)", d.private_mb == null ? "N/A" : d.private_mb.toFixed(2) + " MB"],
+      ["共享内存", d.shared_mb == null ? "N/A" : d.shared_mb.toFixed(2) + " MB"],
+      ["虚拟内存 (VMS)", d.vms_mb.toFixed(2) + " MB"],
       ["内存占比 (%)", d.mem_percent.toFixed(2) + "%"], ["线程数", d.threads],
       ["打开 FD 数", na(d.fd_count)],
       ["IO 累计读", na(d.io_read_bytes, fmtBytes)], ["IO 累计写", na(d.io_write_bytes, fmtBytes)],

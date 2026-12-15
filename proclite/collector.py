@@ -113,22 +113,27 @@ def read_io(pid):
 
 
 def read_statm(pid):
-    """Return (vsize_bytes, rss_bytes) from /proc/<pid>/statm, or (None, None).
+    """Return (vsize_bytes, rss_bytes, shared_bytes) from /proc/<pid>/statm.
 
     top reports RES from the same resident-page count (statm field 2 /
     VmRSS), whereas /proc/<pid>/stat's rss field can lag behind by a few
     pages.  Using statm keeps memory numbers consistent with top.
+    Field 3 is shared pages; RSS - shared matches the memory column of
+    Kylin/UKUI system monitor (glibtop resident - share).
     """
     try:
         parts = _read_text(os.path.join(PROC_ROOT, str(pid), "statm")).split()
     except SKIP_ERRORS:
-        return None, None
+        return None, None, None
     if len(parts) < 2:
-        return None, None
+        return None, None, None
     try:
-        return int(parts[0]) * PAGE_SIZE, int(parts[1]) * PAGE_SIZE
+        vsize = int(parts[0]) * PAGE_SIZE
+        rss = int(parts[1]) * PAGE_SIZE
+        shared = int(parts[2]) * PAGE_SIZE if len(parts) > 2 else 0
+        return vsize, rss, shared
     except ValueError:
-        return None, None
+        return None, None, None
 
 
 def read_fd_count(pid):
@@ -243,11 +248,14 @@ class Collector(object):
                 if d_wall > 0:
                     proc_cpu = max(0.0, ((ticks - prev[0]) / float(CLK_TCK)) / d_wall * 100.0)
             new_prev[key] = (ticks, mono)
-            vsize_bytes, rss_bytes = read_statm(pid)
+            vsize_bytes, rss_bytes, shared_bytes = read_statm(pid)
             if rss_bytes is None:
                 rss_bytes = stat["rss_pages"] * PAGE_SIZE
             if vsize_bytes is None:
                 vsize_bytes = stat["vsize"]
+            if shared_bytes is None:
+                shared_bytes = 0
+            private_bytes = max(0, rss_bytes - shared_bytes)
             io_read, io_write = read_io(pid)
             io_read_rate = None
             io_write_rate = None
@@ -269,6 +277,8 @@ class Collector(object):
                 "state": stat["state"],
                 "cpu_percent": round(proc_cpu, 2),
                 "rss_mb": round(rss_bytes / 1048576.0, 2),
+                "shared_mb": round(shared_bytes / 1048576.0, 2),
+                "private_mb": round(private_bytes / 1048576.0, 2),
                 "mem_percent": round(rss_bytes * 100.0 / mem_total_bytes, 2) if mem_total_bytes else 0.0,
                 "threads": stat["threads"],
                 "cmdline": cmdline,

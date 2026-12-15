@@ -22,8 +22,8 @@ DB_PATH = os.path.join(BASE_DIR, "data", "proclite.db")
 MAX_BODY = 64 * 1024
 
 SORT_KEYS = {"cpu": "cpu_percent", "rss": "rss_mb", "mem": "mem_percent", "pid": "pid"}
-LIST_FIELDS = ("pid", "ppid", "name", "state", "cpu_percent", "rss_mb", "mem_percent",
-               "threads", "cmdline", "io_read_bytes", "io_write_bytes",
+LIST_FIELDS = ("pid", "ppid", "name", "state", "cpu_percent", "rss_mb", "shared_mb",
+               "private_mb", "mem_percent", "threads", "cmdline", "io_read_bytes", "io_write_bytes",
                "io_read_rate", "io_write_rate", "net_recv_rate", "net_send_rate")
 
 RE_PROCESS = re.compile(r"^/api/processes/(\d+)$")
