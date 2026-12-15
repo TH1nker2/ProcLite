@@ -112,6 +112,25 @@ def read_io(pid):
     return values.get("read_bytes"), values.get("write_bytes")
 
 
+def read_statm(pid):
+    """Return (vsize_bytes, rss_bytes) from /proc/<pid>/statm, or (None, None).
+
+    top reports RES from the same resident-page count (statm field 2 /
+    VmRSS), whereas /proc/<pid>/stat's rss field can lag behind by a few
+    pages.  Using statm keeps memory numbers consistent with top.
+    """
+    try:
+        parts = _read_text(os.path.join(PROC_ROOT, str(pid), "statm")).split()
+    except SKIP_ERRORS:
+        return None, None
+    if len(parts) < 2:
+        return None, None
+    try:
+        return int(parts[0]) * PAGE_SIZE, int(parts[1]) * PAGE_SIZE
+    except ValueError:
+        return None, None
+
+
 def read_fd_count(pid):
     try:
         return len(os.listdir(os.path.join(PROC_ROOT, str(pid), "fd")))
@@ -224,7 +243,24 @@ class Collector(object):
                 if d_wall > 0:
                     proc_cpu = max(0.0, ((ticks - prev[0]) / float(CLK_TCK)) / d_wall * 100.0)
             new_prev[key] = (ticks, mono)
-            rss_bytes = stat["rss_pages"] * PAGE_SIZE
+            vsize_bytes, rss_bytes = read_statm(pid)
+            if rss_bytes is None:
+                rss_bytes = stat["rss_pages"] * PAGE_SIZE
+            if vsize_bytes is None:
+                vsize_bytes = stat["vsize"]
+            io_read, io_write = read_io(pid)
+            io_read_rate = None
+            io_write_rate = None
+            if io_read is not None and io_write is not None:
+                prev_io = self._io_cache.get(key)
+                if prev_io is not None:
+                    d_io = mono - prev_io[0]
+                    if d_io > 0:
+                        io_read_rate = round(max(0, io_read - prev_io[1]) / d_io, 1)
+                        io_write_rate = round(max(0, io_write - prev_io[2]) / d_io, 1)
+                self._io_cache[key] = (mono, io_read, io_write)
+            else:
+                self._io_cache.pop(key, None)
             cmdline = read_cmdline(pid)
             processes.append({
                 "pid": pid,
@@ -236,7 +272,13 @@ class Collector(object):
                 "mem_percent": round(rss_bytes * 100.0 / mem_total_bytes, 2) if mem_total_bytes else 0.0,
                 "threads": stat["threads"],
                 "cmdline": cmdline,
-                "vms_mb": round(stat["vsize"] / 1048576.0, 2),
+                "vms_mb": round(vsize_bytes / 1048576.0, 2),
+                "io_read_bytes": io_read,
+                "io_write_bytes": io_write,
+                "io_read_rate": io_read_rate,
+                "io_write_rate": io_write_rate,
+                "net_recv_rate": None,
+                "net_send_rate": None,
                 "starttime": stat["starttime"],
             })
         self._prev_proc = new_prev
@@ -320,21 +362,6 @@ class Collector(object):
         proc["uid"] = read_uid(pid)
         proc["cwd"] = read_cwd(pid)
         proc["fd_count"] = read_fd_count(pid)
-        read_bytes, write_bytes = read_io(pid)
-        proc["io_read_bytes"] = read_bytes
-        proc["io_write_bytes"] = write_bytes
-        proc["io_read_rate"] = None
-        proc["io_write_rate"] = None
-        if read_bytes is not None and write_bytes is not None:
-            key = (pid, proc["starttime"])
-            now = time.monotonic()
-            with self._lock:
-                prev = self._io_cache.get(key)
-                self._io_cache[key] = (now, read_bytes, write_bytes)
-            if prev is not None and now - prev[0] > 0:
-                elapsed = now - prev[0]
-                proc["io_read_rate"] = round(max(0, read_bytes - prev[1]) / elapsed, 1)
-                proc["io_write_rate"] = round(max(0, write_bytes - prev[2]) / elapsed, 1)
         proc["cpu_note"] = "single core full load = 100% (top style)"
         return proc
 

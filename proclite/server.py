@@ -23,7 +23,8 @@ MAX_BODY = 64 * 1024
 
 SORT_KEYS = {"cpu": "cpu_percent", "rss": "rss_mb", "mem": "mem_percent", "pid": "pid"}
 LIST_FIELDS = ("pid", "ppid", "name", "state", "cpu_percent", "rss_mb", "mem_percent",
-               "threads", "cmdline")
+               "threads", "cmdline", "io_read_bytes", "io_write_bytes",
+               "io_read_rate", "io_write_rate", "net_recv_rate", "net_send_rate")
 
 RE_PROCESS = re.compile(r"^/api/processes/(\d+)$")
 RE_RECORDING = re.compile(r"^/api/recordings/(\d+)$")

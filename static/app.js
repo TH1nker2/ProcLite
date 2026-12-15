@@ -41,6 +41,15 @@
     return (i === 0 ? v : v.toFixed(1)) + " " + u[i];
   }
   function fmtMb(mb) { return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : mb.toFixed(0) + " MB"; }
+  function fmtRate(v) { return v == null ? "-" : fmtBytes(v) + "/s"; }
+  function fmtDiskIo(p) {
+    if (p.io_read_bytes == null && p.io_write_bytes == null) { return "N/A"; }
+    return "读 " + fmtRate(p.io_read_rate) + " 写 " + fmtRate(p.io_write_rate);
+  }
+  function fmtNetIo(p) {
+    if (p.net_recv_rate == null && p.net_send_rate == null) { return "N/A"; }
+    return "收 " + fmtRate(p.net_recv_rate) + " 发 " + fmtRate(p.net_send_rate);
+  }
   function fmtTs(ts) {
     if (ts == null) { return "-"; }
     var d = new Date(ts * 1000);
@@ -213,15 +222,21 @@
       var badgeHtml = hasSub ? '<span class="tree-badge" title="含 ' + sub.count + ' 个子孙进程">+' + sub.count + "</span>" : "";
       var cpuSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.cpu.toFixed(1) + "</span>" : "";
       var rssSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.rss.toFixed(1) + "</span>" : "";
+      var ioTitle = (p.io_read_bytes == null && p.io_write_bytes == null)
+        ? "无权限读取 /proc/" + p.pid + "/io"
+        : "累计读 " + fmtBytes(p.io_read_bytes || 0) + "，累计写 " + fmtBytes(p.io_write_bytes || 0);
+      var netTitle = "Linux /proc 不提供按进程网络流量统计";
       return "<tr data-pid=\"" + p.pid + "\"" + active + ">" +
         '<td class="chk"><input type="checkbox" data-pid="' + p.pid + '"' + checked + "></td>" +
         '<td class="num">' + p.pid + '</td><td class="num">' + p.ppid + "</td>" +
         "<td>" + prefixHtml + esc(p.name) + badgeHtml + '</td><td title="内核状态码: ' + esc(p.state) + '">' + esc(fmtState(p.state)) + "</td>" +
         '<td class="num' + (p.cpu_percent >= 50 ? " hot" : "") + '">' + p.cpu_percent.toFixed(1) + cpuSubHtml + "</td>" +
         '<td class="num">' + p.rss_mb.toFixed(1) + rssSubHtml + '</td><td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
+        '<td class="num" title="' + esc(ioTitle) + '">' + esc(fmtDiskIo(p)) + "</td>" +
+        '<td class="num" title="' + esc(netTitle) + '">' + esc(fmtNetIo(p)) + "</td>" +
         '<td class="num">' + p.threads + '</td><td class="cmd" title="' + esc(cmd) + '">' + esc(cmd) + "</td></tr>";
     });
-    $("procBody").innerHTML = rows.join("") || '<tr><td colspan="10" class="muted">无匹配进程</td></tr>';
+    $("procBody").innerHTML = rows.join("") || '<tr><td colspan="12" class="muted">无匹配进程</td></tr>';
     document.querySelectorAll("#procTable th.sortable").forEach(function (th) {
       th.classList.remove("asc", "desc");
       if (state.sort && state.order && th.getAttribute("data-sort") === state.sort) {
@@ -290,7 +305,8 @@
       ["打开 FD 数", na(d.fd_count)],
       ["IO 累计读", na(d.io_read_bytes, fmtBytes)], ["IO 累计写", na(d.io_write_bytes, fmtBytes)],
       ["IO 读速率", d.io_read_bytes == null ? "N/A" : na(d.io_read_rate, rate)],
-      ["IO 写速率", d.io_write_bytes == null ? "N/A" : na(d.io_write_rate, rate)]
+      ["IO 写速率", d.io_write_bytes == null ? "N/A" : na(d.io_write_rate, rate)],
+      ["网络 I/O", "N/A（/proc 不提供按进程网络流量）"]
     ];
     $("dInfo").innerHTML = items.map(function (it) {
       return "<dt>" + esc(it[0]) + "</dt><dd>" + esc(it[1] == null ? "-" : it[1]) + "</dd>";
@@ -347,7 +363,7 @@
       return "<tr><td class=\"num\">" + t.id + "</td><td>" + esc(t.name) + "</td><td>" + esc(describeTarget(t)) + "</td>" +
         "<td>" + fmtTs(t.t0_ts) + "</td><td>" + fmtTs(t.t1_ts) + "</td>" +
         '<td class="num">' + t.interval_sec + "s" + esc(dur) + '</td><td class="num">' + t.sample_count + "</td>" +
-        '<td><span class="status ' + esc(t.status) + '">' + esc(t.status) + '</span></td><td class="ops">' + ops + "</td></tr>";
+        '<td><span class="status ' + esc(t.status) + '">' + esc(t.status) + '</span></td><td><div class="ops">' + ops + "</div></td></tr>";
     });
     $("recBody").innerHTML = rows.join("") || '<tr><td colspan="9" class="muted">暂无录制任务</td></tr>';
     var badge = $("recBadge");

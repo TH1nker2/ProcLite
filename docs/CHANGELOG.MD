@@ -2,6 +2,18 @@
 
 All notable changes follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.2] - 2026-12-15
+
+### Fixed
+- Read per-process VMS/RSS from `/proc/{pid}/statm` instead of `/proc/{pid}/stat`, so memory values match `top`'s `VIRT`/`RES` columns.
+- Offline HTML report: restore the missing `fmtTs` function declaration that broke the report script and left charts/tables empty.
+- Sanitize exported download filenames to ASCII so non-ASCII task names no longer fail the `Content-Disposition` header.
+- Fix process/recording table column widths (`table-layout: fixed` + `<colgroup>`) so the layout no longer jitters horizontally while data refreshes.
+
+### Added
+- Per-process disk I/O columns in the process list (`io_read_bytes`, `io_write_bytes`, `io_read_rate`, `io_write_rate` from `/proc/{pid}/io`).
+- Network I/O column (shows `N/A`; Linux `/proc` does not provide per-process network byte counters).
+
 ## [0.5.1] - 2026-12-13
 
 ### Changed

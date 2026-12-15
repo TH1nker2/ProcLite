@@ -45,6 +45,20 @@
     <div class="layout">
       <div class="tablewrap">
         <table id="procTable">
+          <colgroup>
+            <col style="width:30px">
+            <col style="width:72px">
+            <col style="width:68px">
+            <col style="width:160px">
+            <col style="width:96px">
+            <col style="width:96px">
+            <col style="width:112px">
+            <col style="width:108px">
+            <col style="width:180px">
+            <col style="width:100px">
+            <col style="width:52px">
+            <col>
+          </colgroup>
           <thead><tr>
             <th class="chk"><input type="checkbox" id="chkAll" title="勾选当前页前 20 个"></th>
             <th data-sort="pid" class="num sortable">PID</th>
@@ -54,6 +68,8 @@
             <th data-sort="cpu" class="num sortable" title="单核满载 = 100%">CPU (%)</th>
             <th data-sort="rss" class="num sortable" title="常驻物理内存 RSS (Resident Set Size)">物理内存 (MB)</th>
             <th data-sort="mem" class="num sortable">内存占比 (%)</th>
+            <th class="num" title="磁盘读写速率（来自 /proc/&lt;pid&gt;/io，无权限显示 N/A）">磁盘 I/O</th>
+            <th class="num" title="Linux /proc 不提供按进程网络流量统计，无权限或不可用显示 N/A">网络 I/O</th>
             <th class="num">线程</th>
             <th>启动命令</th>
           </tr></thead>
@@ -93,6 +109,17 @@
     </div>
     <div class="tablewrap">
       <table id="recTable">
+        <colgroup>
+          <col style="width:46px">
+          <col style="width:150px">
+          <col style="width:170px">
+          <col style="width:142px">
+          <col style="width:142px">
+          <col style="width:110px">
+          <col style="width:56px">
+          <col style="width:100px">
+          <col>
+        </colgroup>
         <thead><tr>
           <th class="num">ID</th><th>任务名称</th><th>录制范围</th><th>开始 t0</th><th>结束 t1</th>
           <th class="num">间隔</th><th class="num">点数</th><th>状态</th><th>操作</th>

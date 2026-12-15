@@ -137,7 +137,8 @@ details summary{cursor:pointer;font-weight:600;font-size:15px}
 var D=JSON.parse(document.getElementById("report-data").textContent);
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 var ST={R:"运行中 (R)",S:"休眠 (S)",D:"不可中断 (D)",Z:"僵尸 (Z)",T:"已停止 (T)",t:"调试暂停 (t)",I:"空闲 (I)",X:"已死亡 (X)",x:"已死亡 (x)",EXITED:"已退出"};
-function fmtSt(s){return ST[s]||s||"-";}if(ts==null)return "-";var d=new Date(ts*1000);function p(n){return(n<10?"0":"")+n;}return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());}
+function fmtSt(s){return ST[s]||s||"-";}
+function fmtTs(ts){if(ts==null)return "-";var d=new Date(ts*1000);function p(n){return(n<10?"0":"")+n;}return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());}
 var t=D.task,s=D.summary;
 document.getElementById("title").textContent=t.name;
 document.getElementById("sub").textContent="任务 #"+t.id+" · 模式 "+t.target_mode+" "+t.target_value+" · 状态 "+t.status+" · 导出于 "+D.generated_at;
@@ -186,6 +187,8 @@ EXPORTERS = {
 def export(task, samples, fmt):
     """Return (bytes, content_type, filename) or raise KeyError for bad format."""
     func, ctype = EXPORTERS[fmt]
-    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in task["name"]) or "recording"
+    # Keep the download filename pure ASCII so it is always safe in an HTTP header.
+    safe = "".join(c if (ord(c) < 128 and (c.isalnum() or c in "-_")) else "_"
+                   for c in task["name"]).strip("_") or "recording"
     filename = "proclite_%d_%s.%s" % (task["id"], safe, fmt)
     return func(task, samples), ctype, filename

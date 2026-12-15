@@ -30,7 +30,9 @@ class FakeCollector(object):
 
 def proc(pid, name="p", cpu=1.0, rss=10.0, cmd=""):
     return {"pid": pid, "ppid": 1, "name": name, "state": "S", "cpu_percent": cpu, "rss_mb": rss,
-            "mem_percent": 0.5, "threads": 2, "cmdline": cmd or name, "vms_mb": 20.0, "starttime": 1}
+            "mem_percent": 0.5, "threads": 2, "cmdline": cmd or name, "vms_mb": 20.0, "starttime": 1,
+            "io_read_bytes": None, "io_write_bytes": None, "io_read_rate": None,
+            "io_write_rate": None, "net_recv_rate": None, "net_send_rate": None}
 
 
 class CollectorTests(unittest.TestCase):
@@ -96,10 +98,22 @@ class CollectorTests(unittest.TestCase):
     def test_unreadable_helpers_return_none(self):
         missing = 2 ** 30
         self.assertEqual(collector.read_io(missing), (None, None))
+        self.assertEqual(collector.read_statm(missing), (None, None))
         self.assertIsNone(collector.read_fd_count(missing))
         self.assertIsNone(collector.read_cwd(missing))
         self.assertIsNone(collector.read_uid(missing))
         self.assertEqual(collector.read_cmdline(missing), "")
+
+    def test_rss_matches_statm(self):
+        c = collector.Collector()
+        c.sample()
+        p = c.get_process(os.getpid())
+        parts = open("/proc/%d/statm" % os.getpid()).read().split()
+        expected_mb = int(parts[1]) * collector.PAGE_SIZE / 1048576.0
+        self.assertAlmostEqual(p["rss_mb"], expected_mb, delta=0.05)
+        for key in ("io_read_bytes", "io_write_bytes", "io_read_rate", "io_write_rate",
+                    "net_recv_rate", "net_send_rate"):
+            self.assertIn(key, p)
 
 
 class ValidationTests(unittest.TestCase):
@@ -306,6 +320,11 @@ class ExporterTests(unittest.TestCase):
         self.assertNotIn("a</script>", html)
         self.assertIn("PLChart", html)
         self.assertIn("demo &lt;&amp;&gt;", html)
+        # Regression: fmtSt and fmtTs must both be complete function declarations,
+        # otherwise the report script fails to parse and nothing renders.
+        self.assertRegex(html, r"function fmtSt\(s\)\{return ST\[s\]\|\|s\|\|\"-\";\}")
+        self.assertRegex(html, r"function fmtTs\(ts\)\{if\(ts==null\)return \"-\";.*\}")
+        self.assertNotIn(';}if(ts==null)', html)
         start = html.index('type="application/json">') + len('type="application/json">')
         end = html.index("</script>", start)
         data = json.loads(html[start:end])
@@ -315,6 +334,8 @@ class ExporterTests(unittest.TestCase):
         task, samples = sample_task()
         body, ctype, name = exporter.export(task, samples, "csv")
         self.assertTrue(name.startswith("proclite_7_") and name.endswith(".csv"))
+        # Non-ASCII task names must still yield an ASCII-only download filename.
+        self.assertTrue(all(ord(c) < 128 for c in name))
         with self.assertRaises(KeyError):
             exporter.export(task, samples, "pdf")
 
