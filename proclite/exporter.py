@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """ProcLite exporters: CSV (UTF-8 BOM), SpreadsheetML .xls and offline HTML."""
 
+import base64
 import csv
 import io
 import json
@@ -13,6 +14,7 @@ from .recorder import build_summary
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHART_JS_PATH = os.path.join(BASE_DIR, "static", "chart.js")
+FAVICON_PATH = os.path.join(BASE_DIR, "static", "favicon.png")
 
 CSV_COLUMNS = ["timestamp", "elapsed_sec", "pid", "name", "state", "cpu_percent", "rss_mb",
                "mem_percent", "threads", "io_read_bytes", "io_write_bytes"]
@@ -99,6 +101,7 @@ REPORT_TEMPLATE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ProcLite Report - __TITLE__</title>
+<link rel="icon" type="image/png" href="__FAVICON__">
 <style>
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#f1f5f9;color:#0f172a}
 header{background:#0f172a;color:#f8fafc;padding:14px 24px}
@@ -113,6 +116,11 @@ h2{font-size:15px;margin:0 0 10px}
 canvas{width:100%;height:280px;display:block}
 .pl-legend-item{display:inline-flex;align-items:center;margin:4px 12px 0 0;font-size:12px}
 .pl-legend-item i{width:10px;height:10px;border-radius:2px;margin-right:5px;display:inline-block}
+.pl-legend-item.clickable{cursor:pointer;user-select:none;border-radius:4px;padding:2px 4px}
+.pl-legend-item.clickable:hover{background:#f1f5f9}
+.pl-legend-item.active{font-weight:600;background:#e2e8f0}
+.pl-legend-item.dim{opacity:.4}
+.hint{font-size:12px;color:#64748b;margin:10px 0 0}
 table{border-collapse:collapse;width:100%;font-size:12px}
 th,td{border-bottom:1px solid #e2e8f0;padding:4px 8px;text-align:right;white-space:nowrap}
 th{background:#f8fafc;position:sticky;top:0}
@@ -125,8 +133,12 @@ details summary{cursor:pointer;font-weight:600;font-size:15px}
 <header><h1>ProcLite 录制报告：<span id="title"></span></h1><p id="sub"></p></header>
 <main>
 <div class="cards" id="cards"></div>
+<p class="hint">提示：点击图表下方图例中的进程名，可隐藏其他进程只显示所选进程；再次点击恢复显示全部进程。</p>
 <section><h2>CPU (%) 随时间变化（单核满载 = 100%）</h2><canvas id="cpu"></canvas><div id="cpuLegend"></div></section>
-<section><h2>物理内存 RSS (MB) 随时间变化</h2><canvas id="rss"></canvas><div id="rssLegend"></div></section>
+<section><h2>物理内存 RSS (MB) 随时间变化（top 口径）</h2><canvas id="rss"></canvas><div id="rssLegend"></div></section>
+<section><h2>私有内存 (MB) 随时间变化（任务管理器口径）</h2><canvas id="private"></canvas><div id="privateLegend"></div></section>
+<section><h2>磁盘读 I/O (KB) 随时间变化（录制期间累计增量）</h2><canvas id="ioRead"></canvas><div id="ioReadLegend"></div></section>
+<section><h2>磁盘写 I/O (KB) 随时间变化（录制期间累计增量）</h2><canvas id="ioWrite"></canvas><div id="ioWriteLegend"></div></section>
 <section><h2>进程统计</h2><div class="scroll"><table id="stats"></table></div></section>
 <section><details><summary>采样明细（<span id="rowCount"></span> 行）</summary><div class="scroll"><table id="detail"></table></div></details></section>
 </main>
@@ -142,19 +154,24 @@ function fmtTs(ts){if(ts==null)return "-";var d=new Date(ts*1000);function p(n){
 var t=D.task,s=D.summary;
 document.getElementById("title").textContent=t.name;
 document.getElementById("sub").textContent="任务 #"+t.id+" · 模式 "+t.target_mode+" "+t.target_value+" · 状态 "+t.status+" · 导出于 "+D.generated_at;
-var peakCpu=0,peakRss=0,peakCpuName="-",peakRssName="-";
-s.processes.forEach(function(p){if(p.peak_cpu_percent>=peakCpu){peakCpu=p.peak_cpu_percent;peakCpuName=p.pid+" "+p.name;}if(p.peak_rss_mb>=peakRss){peakRss=p.peak_rss_mb;peakRssName=p.pid+" "+p.name;}});
-var cards=[["开始 t0",fmtTs(s.t0_ts)],["结束 t1",fmtTs(s.t1_ts)],["持续时长",s.duration_sec.toFixed(1)+" s"],["采样间隔 / 轮次",s.interval_sec+" s / "+s.sample_count],["峰值 CPU (%)",peakCpu.toFixed(2)+"% ("+peakCpuName+")"],["峰值物理内存",peakRss.toFixed(2)+" MB ("+peakRssName+")"]];
+function mbf(v){return v==null?"N/A":Number(v).toFixed(2);}
+function bytesKb(v){return v==null?"N/A":(v/1024).toFixed(2);}
+var peakCpu=0,peakRss=0,peakCpuName="-",peakRssName="-",peakPriv=null,peakPrivName="-",ioReadTotal=0,ioWriteTotal=0,hasIo=false;
+s.processes.forEach(function(p){if(p.peak_cpu_percent>=peakCpu){peakCpu=p.peak_cpu_percent;peakCpuName=p.pid+" "+p.name;}if(p.peak_rss_mb>=peakRss){peakRss=p.peak_rss_mb;peakRssName=p.pid+" "+p.name;}if(p.peak_private_mb!=null&&(peakPriv===null||p.peak_private_mb>=peakPriv)){peakPriv=p.peak_private_mb;peakPrivName=p.pid+" "+p.name;}if(p.io_read_total_bytes!=null){hasIo=true;ioReadTotal+=p.io_read_total_bytes;}if(p.io_write_total_bytes!=null){hasIo=true;ioWriteTotal+=p.io_write_total_bytes;}});
+var cards=[["开始 t0",fmtTs(s.t0_ts)],["结束 t1",fmtTs(s.t1_ts)],["持续时长",s.duration_sec.toFixed(1)+" s"],["采样间隔 / 轮次",s.interval_sec+" s / "+s.sample_count],["峰值 CPU (%)",peakCpu.toFixed(2)+"% ("+peakCpuName+")"],["峰值物理内存 (RSS)",peakRss.toFixed(2)+" MB ("+peakRssName+")"],["峰值私有内存",peakPriv==null?"N/A":peakPriv.toFixed(2)+" MB ("+peakPrivName+")"],["磁盘读合计",hasIo?(ioReadTotal/1024).toFixed(2)+" KB":"N/A"],["磁盘写合计",hasIo?(ioWriteTotal/1024).toFixed(2)+" KB":"N/A"]];
 document.getElementById("cards").innerHTML=cards.map(function(c){return '<div class="card"><div class="k">'+esc(c[0])+'</div><div class="v">'+esc(c[1])+'</div></div>';}).join("");
-function chart(id,field,label){var series=PLChart.seriesFromSamples(D.samples,field);PLChart.draw(document.getElementById(id),{series:series,xFormat:PLChart.timeFormat,yLabel:label});PLChart.legend(document.getElementById(id+"Legend"),series);}
-function drawAll(){chart("cpu","cpu_percent","CPU (%)");chart("rss","rss_mb","物理内存 MB");}
+var activePid=null;
+function onPick(pid){activePid=(activePid===pid)?null:pid;drawAll();}
+function chart(id,field,label,transform,subtractFirst){var series=PLChart.seriesFromSamples(D.samples,field,transform,subtractFirst);PLChart.draw(document.getElementById(id),{series:series,xFormat:PLChart.timeFormat,yLabel:label,activePid:activePid});PLChart.legend(document.getElementById(id+"Legend"),series,onPick,activePid);}
+var toKb=function(v){return v/1024;};
+function drawAll(){chart("cpu","cpu_percent","CPU (%)");chart("rss","rss_mb","物理内存 RSS MB");chart("private","private_mb","私有内存 MB");chart("ioRead","io_read_bytes","磁盘读 I/O KB",toKb,true);chart("ioWrite","io_write_bytes","磁盘写 I/O KB",toKb,true);}
 drawAll();window.addEventListener("resize",drawAll);
-var sh='<tr><th>PID</th><th class="l">进程名</th><th>点数</th><th>平均 CPU (%)</th><th>峰值 CPU (%)</th><th>平均物理内存 MB</th><th>峰值物理内存 MB</th></tr>';
-s.processes.forEach(function(p){sh+="<tr><td>"+p.pid+'</td><td class="l">'+esc(p.name)+"</td><td>"+p.points+"</td><td>"+p.avg_cpu_percent+"</td><td>"+p.peak_cpu_percent+"</td><td>"+p.avg_rss_mb+"</td><td>"+p.peak_rss_mb+"</td></tr>";});
+var sh='<tr><th>PID</th><th class="l">进程名</th><th>点数</th><th>平均 CPU (%)</th><th>峰值 CPU (%)</th><th>平均物理内存 MB</th><th>峰值物理内存 MB</th><th>平均私有内存 MB</th><th>峰值私有内存 MB</th><th>磁盘读 (KB)</th><th>磁盘写 (KB)</th></tr>';
+s.processes.forEach(function(p){sh+="<tr><td>"+p.pid+'</td><td class="l">'+esc(p.name)+"</td><td>"+p.points+"</td><td>"+p.avg_cpu_percent+"</td><td>"+p.peak_cpu_percent+"</td><td>"+p.avg_rss_mb+"</td><td>"+p.peak_rss_mb+"</td><td>"+mbf(p.avg_private_mb)+"</td><td>"+mbf(p.peak_private_mb)+"</td><td>"+bytesKb(p.io_read_total_bytes)+"</td><td>"+bytesKb(p.io_write_total_bytes)+"</td></tr>";});
 document.getElementById("stats").innerHTML=sh;
 document.getElementById("rowCount").textContent=D.samples.length;
-var rows=['<tr><th class="l">时间</th><th>elapsed_sec</th><th>PID</th><th class="l">进程名</th><th class="l">状态</th><th>CPU (%)</th><th>物理内存 MB</th><th>内存占比 (%)</th><th>线程</th><th>IO 读</th><th>IO 写</th></tr>'];
-D.samples.forEach(function(r){rows.push('<tr><td class="l">'+fmtTs(r.ts)+"</td><td>"+(r.ts-s.t0_ts).toFixed(3)+"</td><td>"+r.pid+'</td><td class="l">'+esc(r.name)+'</td><td class="l">'+esc(fmtSt(r.state))+"</td><td>"+r.cpu_percent+"</td><td>"+r.rss_mb+"</td><td>"+r.mem_percent+"</td><td>"+r.threads+"</td><td>"+(r.io_read_bytes==null?"N/A":r.io_read_bytes)+"</td><td>"+(r.io_write_bytes==null?"N/A":r.io_write_bytes)+"</td></tr>");});
+var rows=['<tr><th class="l">时间</th><th>elapsed_sec</th><th>PID</th><th class="l">进程名</th><th class="l">状态</th><th>CPU (%)</th><th>物理内存 MB</th><th>私有内存 MB</th><th>内存占比 (%)</th><th>线程</th><th>IO 读 (KB)</th><th>IO 写 (KB)</th></tr>'];
+D.samples.forEach(function(r){rows.push('<tr><td class="l">'+fmtTs(r.ts)+"</td><td>"+(r.ts-s.t0_ts).toFixed(3)+"</td><td>"+r.pid+'</td><td class="l">'+esc(r.name)+'</td><td class="l">'+esc(fmtSt(r.state))+"</td><td>"+r.cpu_percent+"</td><td>"+r.rss_mb+"</td><td>"+(r.private_mb==null?"N/A":r.private_mb)+"</td><td>"+r.mem_percent+"</td><td>"+r.threads+"</td><td>"+bytesKb(r.io_read_bytes)+"</td><td>"+bytesKb(r.io_write_bytes)+"</td></tr>");});
 document.getElementById("detail").innerHTML=rows.join("");
 })();
 </script>
@@ -167,12 +184,17 @@ def export_html(task, samples):
     summary = build_summary(task, samples)
     with open(CHART_JS_PATH, "r", encoding="utf-8") as fh:
         chart_js = fh.read().replace("</script", "<\\/script")
+    try:
+        with open(FAVICON_PATH, "rb") as fh:
+            favicon = "data:image/png;base64," + base64.b64encode(fh.read()).decode("ascii")
+    except OSError:
+        favicon = "data:,"
     data = {"task": task, "summary": summary, "samples": samples,
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
     values = {"__TITLE__": escape(task["name"]), "__CHART_JS__": chart_js,
-              "__DATA__": _safe_json(data)}
+              "__FAVICON__": favicon, "__DATA__": _safe_json(data)}
     # Single pass so user-provided text can never inject another placeholder.
-    html = re.sub(r"__TITLE__|__CHART_JS__|__DATA__", lambda m: values[m.group(0)],
+    html = re.sub(r"__TITLE__|__CHART_JS__|__FAVICON__|__DATA__", lambda m: values[m.group(0)],
                   REPORT_TEMPLATE)
     return html.encode("utf-8")
 

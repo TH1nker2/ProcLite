@@ -12,7 +12,7 @@
     selected: {},           // pid -> name
     procs: [],
     detailPid: null, detailStart: null, history: [],
-    recs: [], recTimer: null, playbackId: null
+    recs: [], recTimer: null, playbackId: null, playbackPid: null
   };
 
   // ---------- helpers ----------
@@ -35,20 +35,14 @@
     });
   }
   function na(v, fmt) { return v == null ? "N/A" : (fmt ? fmt(v) : v); }
-  function fmtBytes(v) {
-    var u = ["B", "KB", "MB", "GB", "TB"], i = 0;
-    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-    return (i === 0 ? v : v.toFixed(1)) + " " + u[i];
-  }
   function fmtMb(mb) { return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : mb.toFixed(0) + " MB"; }
-  function fmtRate(v) { return v == null ? "-" : fmtBytes(v) + "/s"; }
+  function fmtKb(v, digits) {
+    return v == null ? "N/A" : (v / 1024).toFixed(digits == null ? 1 : digits) + " KB";
+  }
+  function fmtKbRate(v) { return v == null ? "-" : (v / 1024).toFixed(1) + " KB/s"; }
   function fmtDiskIo(p) {
     if (p.io_read_bytes == null && p.io_write_bytes == null) { return "N/A"; }
-    return "读 " + fmtRate(p.io_read_rate) + " 写 " + fmtRate(p.io_write_rate);
-  }
-  function fmtNetIo(p) {
-    if (p.net_recv_rate == null && p.net_send_rate == null) { return "N/A"; }
-    return "收 " + fmtRate(p.net_recv_rate) + " 发 " + fmtRate(p.net_send_rate);
+    return "读 " + fmtKbRate(p.io_read_rate) + " 写 " + fmtKbRate(p.io_write_rate);
   }
   function fmtTs(ts) {
     if (ts == null) { return "-"; }
@@ -96,6 +90,10 @@
   }
 
   function renderSummary(s) {
+    if ($("sysVersion")) {
+      $("sysVersion").textContent = (s.version ? "v" + s.version : "v-") +
+        " · Python " + (s.python_version || "-");
+    }
     $("sCpu").textContent = s.cpu_percent.toFixed(1) + "%";
     $("sCores").textContent = s.cpu_cores;
     $("sMem").textContent = fmtMb(s.mem_used_mb) + " / " + fmtMb(s.mem_total_mb) + " (" + s.mem_percent.toFixed(1) + "%)";
@@ -179,7 +177,11 @@
     var totals = {};
     function calcSubtree(p, stack) {
       if (totals[p.pid]) { return totals[p.pid]; }
-      var res = { count: 0, cpu: p.cpu_percent, rss: p.rss_mb };
+      var res = {
+        count: 0, cpu: p.cpu_percent, rss: p.rss_mb,
+        private: p.private_mb == null ? p.rss_mb : p.private_mb,
+        mem: p.mem_percent
+      };
       stack[p.pid] = true;
       (children[p.pid] || []).forEach(function (c) {
         if (stack[c.pid]) { return; }
@@ -187,6 +189,8 @@
         res.count += 1 + sub.count;
         res.cpu += sub.cpu;
         res.rss += sub.rss;
+        res.private += sub.private;
+        res.mem += sub.mem;
       });
       delete stack[p.pid];
       totals[p.pid] = res;
@@ -222,12 +226,13 @@
       var badgeHtml = hasSub ? '<span class="tree-badge" title="含 ' + sub.count + ' 个子孙进程">+' + sub.count + "</span>" : "";
       var cpuSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.cpu.toFixed(1) + "</span>" : "";
       var rssSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.rss.toFixed(1) + "</span>" : "";
+      var privSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.private.toFixed(1) + "</span>" : "";
+      var memSubHtml = hasSub ? '<span class="tree-sub" title="含子孙进程总计">树 ' + sub.mem.toFixed(2) + "</span>" : "";
       var ioTitle = (p.io_read_bytes == null && p.io_write_bytes == null)
         ? "无权限读取 /proc/" + p.pid + "/io"
-        : "累计读 " + fmtBytes(p.io_read_bytes || 0) + "，累计写 " + fmtBytes(p.io_write_bytes || 0);
-      var netTitle = "Linux /proc 不提供按进程网络流量统计";
+        : "累计读 " + fmtKb(p.io_read_bytes || 0) + "，累计写 " + fmtKb(p.io_write_bytes || 0);
       var privateMb = p.private_mb == null ? p.rss_mb : p.private_mb;
-      var privateTitle = "私有常驻内存 RSS - 共享内存（麒麟任务管理器口径）；RSS " +
+      var privateTitle = "私有常驻内存 RSS - 共享内存，任务管理器口径；RSS " +
         p.rss_mb.toFixed(2) + " MB，共享 " + (p.shared_mb == null ? "N/A" : p.shared_mb.toFixed(2) + " MB");
       return "<tr data-pid=\"" + p.pid + "\"" + active + ">" +
         '<td class="chk"><input type="checkbox" data-pid="' + p.pid + '"' + checked + "></td>" +
@@ -235,13 +240,12 @@
         '<td class="name-cell" title="' + esc(p.name) + '">' + prefixHtml + esc(p.name) + badgeHtml + '</td><td title="内核状态码: ' + esc(p.state) + '">' + esc(fmtState(p.state)) + "</td>" +
         '<td class="num' + (p.cpu_percent >= 50 ? " hot" : "") + '">' + p.cpu_percent.toFixed(1) + cpuSubHtml + "</td>" +
         '<td class="num">' + p.rss_mb.toFixed(1) + rssSubHtml + '</td>' +
-        '<td class="num" title="' + esc(privateTitle) + '">' + privateMb.toFixed(1) + "</td>" +
-        '<td class="num">' + p.mem_percent.toFixed(2) + "</td>" +
+        '<td class="num" title="' + esc(privateTitle) + '">' + privateMb.toFixed(1) + privSubHtml + "</td>" +
+        '<td class="num">' + p.mem_percent.toFixed(2) + memSubHtml + "</td>" +
         '<td class="num" title="' + esc(ioTitle) + '">' + esc(fmtDiskIo(p)) + "</td>" +
-        '<td class="num" title="' + esc(netTitle) + '">' + esc(fmtNetIo(p)) + "</td>" +
         '<td class="num">' + p.threads + '</td><td class="cmd" title="' + esc(cmd) + '">' + esc(cmd) + "</td></tr>";
     });
-    $("procBody").innerHTML = rows.join("") || '<tr><td colspan="13" class="muted">无匹配进程</td></tr>';
+    $("procBody").innerHTML = rows.join("") || '<tr><td colspan="12" class="muted">无匹配进程</td></tr>';
     document.querySelectorAll("#procTable th.sortable").forEach(function (th) {
       th.classList.remove("asc", "desc");
       if (state.sort && state.order && th.getAttribute("data-sort") === state.sort) {
@@ -289,7 +293,10 @@
       if (state.detailStart !== null && state.detailStart !== d.starttime) { state.history = []; }
       state.detailStart = d.starttime;
       $("dGone").classList.add("hidden");
-      state.history.push({ ts: Date.now() / 1000, cpu: d.cpu_percent, rss: d.rss_mb });
+      state.history.push({
+        ts: Date.now() / 1000, cpu: d.cpu_percent, rss: d.rss_mb,
+        priv: d.private_mb == null ? d.rss_mb : d.private_mb
+      });
       if (state.history.length > HISTORY) { state.history.shift(); }
       renderDetail(d);
     }).catch(function () {
@@ -299,7 +306,7 @@
 
   function renderDetail(d) {
     $("dTitle").textContent = d.name + " (" + d.pid + ")";
-    var rate = function (v) { return fmtBytes(v) + "/s"; };
+    var rate = fmtKbRate;
     var items = [
       ["PID / PPID", d.pid + " / " + d.ppid],
       ["进程名", d.name], ["状态", fmtState(d.state)], ["UID", na(d.uid)],
@@ -311,10 +318,9 @@
       ["虚拟内存 (VMS)", d.vms_mb.toFixed(2) + " MB"],
       ["内存占比 (%)", d.mem_percent.toFixed(2) + "%"], ["线程数", d.threads],
       ["打开 FD 数", na(d.fd_count)],
-      ["IO 累计读", na(d.io_read_bytes, fmtBytes)], ["IO 累计写", na(d.io_write_bytes, fmtBytes)],
+      ["IO 累计读", na(d.io_read_bytes, fmtKb)], ["IO 累计写", na(d.io_write_bytes, fmtKb)],
       ["IO 读速率", d.io_read_bytes == null ? "N/A" : na(d.io_read_rate, rate)],
-      ["IO 写速率", d.io_write_bytes == null ? "N/A" : na(d.io_write_rate, rate)],
-      ["网络 I/O", "N/A（/proc 不提供按进程网络流量）"]
+      ["IO 写速率", d.io_write_bytes == null ? "N/A" : na(d.io_write_rate, rate)]
     ];
     $("dInfo").innerHTML = items.map(function (it) {
       return "<dt>" + esc(it[0]) + "</dt><dd>" + esc(it[1] == null ? "-" : it[1]) + "</dd>";
@@ -325,7 +331,9 @@
     $("dChildrenTitle").textContent = "子进程 (" + kids.length + ")";
     if (sub && sub.descendant_count > 0) {
       $("dSubtreeSummary").textContent = "树总计(含自身+" + sub.descendant_count + "子孙): CPU " +
-        sub.total_cpu_percent.toFixed(2) + "% / 物理内存 " + sub.total_rss_mb.toFixed(2) + " MB";
+        sub.total_cpu_percent.toFixed(2) + "% / 物理内存 " + sub.total_rss_mb.toFixed(2) + " MB / 私有内存 " +
+        (sub.total_private_mb == null ? "N/A" : sub.total_private_mb.toFixed(2) + " MB") + " / 内存占比 " +
+        (sub.total_mem_percent == null ? "N/A" : sub.total_mem_percent.toFixed(2) + "%");
     } else {
       $("dSubtreeSummary").textContent = "";
     }
@@ -336,6 +344,7 @@
     var h = state.history;
     PLChart.draw($("dCpu"), { series: [{ name: "CPU (%)", color: "#2563eb", points: h.map(function (x) { return [x.ts, x.cpu]; }) }], xFormat: PLChart.timeFormat });
     PLChart.draw($("dRss"), { series: [{ name: "物理内存 MB", color: "#16a34a", points: h.map(function (x) { return [x.ts, x.rss]; }) }], xFormat: PLChart.timeFormat });
+    PLChart.draw($("dPrivate"), { series: [{ name: "私有内存 MB", color: "#7c3aed", points: h.map(function (x) { return [x.ts, x.priv]; }) }], xFormat: PLChart.timeFormat });
   }
 
   // ---------- recordings ----------
@@ -402,28 +411,55 @@
   function showPlayback(id) {
     api("GET", "/api/recordings/" + id).then(function (d) {
       state.playbackId = id;
+      state.playbackPid = null;
       $("playback").classList.remove("hidden");
       $("pbTitle").textContent = "趋势回放：#" + d.task.id + " " + d.task.name;
-      var s = d.summary, peakCpu = null, peakRss = null;
+      renderPlaybackCharts(d);
+      $("playback").scrollIntoView({ behavior: "smooth" });
+    }).catch(function (e) { toast(e.message, true); });
+  }
+
+  function renderPlaybackCharts(d) {
+      var activePid = state.playbackPid;
+      var onPick = function (pid) {
+        state.playbackPid = state.playbackPid === pid ? null : pid;
+        renderPlaybackCharts(d);
+      };
+      var s = d.summary, peakCpu = null, peakRss = null, peakPriv = null;
+      var ioReadTotal = 0, ioWriteTotal = 0, hasIo = false;
       s.processes.forEach(function (p) {
         if (!peakCpu || p.peak_cpu_percent > peakCpu.peak_cpu_percent) { peakCpu = p; }
         if (!peakRss || p.peak_rss_mb > peakRss.peak_rss_mb) { peakRss = p; }
+        if (p.peak_private_mb != null && (!peakPriv || p.peak_private_mb > peakPriv.peak_private_mb)) { peakPriv = p; }
+        if (p.io_read_total_bytes != null) { hasIo = true; ioReadTotal += p.io_read_total_bytes; }
+        if (p.io_write_total_bytes != null) { hasIo = true; ioWriteTotal += p.io_write_total_bytes; }
       });
       var cards = [["开始 t0", fmtTs(s.t0_ts)], ["结束 t1", fmtTs(s.t1_ts)],
         ["持续时长", s.duration_sec.toFixed(1) + " s"], ["采样轮次 / 行数", s.sample_count + " / " + s.row_count],
         ["峰值 CPU (%)", peakCpu ? peakCpu.peak_cpu_percent + "% (" + peakCpu.pid + " " + peakCpu.name + ")" : "-"],
-        ["峰值物理内存", peakRss ? peakRss.peak_rss_mb + " MB (" + peakRss.pid + " " + peakRss.name + ")" : "-"]];
+        ["峰值物理内存 (RSS)", peakRss ? peakRss.peak_rss_mb + " MB (" + peakRss.pid + " " + peakRss.name + ")" : "-"],
+        ["峰值私有内存", peakPriv ? peakPriv.peak_private_mb + " MB (" + peakPriv.pid + " " + peakPriv.name + ")" : "N/A"],
+        ["磁盘读合计", hasIo ? fmtKb(ioReadTotal, 2) : "N/A"],
+        ["磁盘写合计", hasIo ? fmtKb(ioWriteTotal, 2) : "N/A"]];
       $("pbSummary").innerHTML = cards.map(function (c) {
         return '<div class="card"><div class="k">' + esc(c[0]) + '</div><div class="v">' + esc(c[1]) + "</div></div>";
       }).join("");
       var cpu = PLChart.seriesFromSamples(d.samples, "cpu_percent");
       var rss = PLChart.seriesFromSamples(d.samples, "rss_mb");
-      PLChart.draw($("pbCpu"), { series: cpu, xFormat: PLChart.timeFormat, yLabel: "CPU (%)" });
-      PLChart.draw($("pbRss"), { series: rss, xFormat: PLChart.timeFormat, yLabel: "物理内存 MB" });
-      PLChart.legend($("pbCpuLegend"), cpu);
-      PLChart.legend($("pbRssLegend"), rss);
-      $("playback").scrollIntoView({ behavior: "smooth" });
-    }).catch(function (e) { toast(e.message, true); });
+      var priv = PLChart.seriesFromSamples(d.samples, "private_mb");
+      var toKb = function (v) { return v / 1024; };
+      var ioRead = PLChart.seriesFromSamples(d.samples, "io_read_bytes", toKb, true);
+      var ioWrite = PLChart.seriesFromSamples(d.samples, "io_write_bytes", toKb, true);
+      PLChart.draw($("pbCpu"), { series: cpu, xFormat: PLChart.timeFormat, yLabel: "CPU (%)", activePid: activePid });
+      PLChart.draw($("pbRss"), { series: rss, xFormat: PLChart.timeFormat, yLabel: "物理内存 MB", activePid: activePid });
+      PLChart.draw($("pbPrivate"), { series: priv, xFormat: PLChart.timeFormat, yLabel: "私有内存 MB", activePid: activePid });
+      PLChart.draw($("pbIoRead"), { series: ioRead, xFormat: PLChart.timeFormat, yLabel: "磁盘读 KB", activePid: activePid });
+      PLChart.draw($("pbIoWrite"), { series: ioWrite, xFormat: PLChart.timeFormat, yLabel: "磁盘写 KB", activePid: activePid });
+      PLChart.legend($("pbCpuLegend"), cpu, onPick, activePid);
+      PLChart.legend($("pbRssLegend"), rss, onPick, activePid);
+      PLChart.legend($("pbPrivateLegend"), priv, onPick, activePid);
+      PLChart.legend($("pbIoReadLegend"), ioRead, onPick, activePid);
+      PLChart.legend($("pbIoWriteLegend"), ioWrite, onPick, activePid);
   }
 
   // ---------- new recording dialog ----------

@@ -40,7 +40,10 @@
     ctx.clearRect(0, 0, w, h);
     ctx.font = "11px system-ui, -apple-system, sans-serif";
 
-    var series = opts.series || [];
+    var allSeries = opts.series || [];
+    var series = opts.activePid == null ? allSeries : allSeries.filter(function (s) {
+      return s.pid == null || s.pid === opts.activePid;
+    });
     var xMin = Infinity, xMax = -Infinity, yMax = 0;
     series.forEach(function (s) {
       s.points.forEach(function (p) {
@@ -171,11 +174,19 @@
     render(canvas, state, null);
   }
 
-  function legend(container, series) {
+  function legend(container, series, onPick, activePid) {
     container.innerHTML = "";
     series.forEach(function (s, idx) {
       var item = document.createElement("span");
       item.className = "pl-legend-item";
+      if (onPick) {
+        item.className += " clickable";
+        if (activePid != null) {
+          item.className += (s.pid === activePid) ? " active" : " dim";
+        }
+        item.title = (activePid === s.pid) ? "点击恢复显示全部进程" : "点击只显示该进程";
+        item.addEventListener("click", function () { onPick(s.pid); });
+      }
       var sw = document.createElement("i");
       sw.style.background = s.color || color(idx);
       item.appendChild(sw);
@@ -190,16 +201,27 @@
     return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
   }
 
-  /* Group flat samples [{ts,pid,name,cpu_percent,rss_mb}] into per-PID series. */
-  function seriesFromSamples(samples, field) {
+  /* Group flat samples [{ts,pid,name,...}] into per-PID series.
+   * Missing/null field values are skipped; an optional transform maps raw values. */
+  function seriesFromSamples(samples, field, transform, subtractFirst) {
     var map = {}, order = [];
+    var baseline = {};
     samples.forEach(function (s) {
+      var value = s[field];
+      if (value == null || (typeof value === "number" && isNaN(value))) { return; }
+      if (subtractFirst) {
+        if (!Object.prototype.hasOwnProperty.call(baseline, s.pid)) { baseline[s.pid] = value; }
+        value = Math.max(0, value - baseline[s.pid]);
+      }
+      if (transform) { value = transform(value); }
       if (!map[s.pid]) { map[s.pid] = { name: "", points: [] }; order.push(s.pid); }
       if (s.name) { map[s.pid].name = s.name; }
-      map[s.pid].points.push([s.ts, s[field]]);
+      map[s.pid].points.push([s.ts, value]);
     });
-    return order.map(function (pid, idx) {
-      return { name: pid + " " + map[pid].name, color: color(idx), points: map[pid].points };
+    return order.filter(function (pid) {
+      return map[pid].points.length > 0;
+    }).map(function (pid, idx) {
+      return { pid: pid, name: pid + " " + map[pid].name, color: color(idx), points: map[pid].points };
     });
   }
 

@@ -20,6 +20,10 @@ PORT=9090 ./scripts/start.sh start
 ```
 
 Open the printed URL (e.g. `http://192.168.1.10:19090`) in a browser on the LAN.
+The top-left brand block shows the current ProcLite version and Python version
+(also available in `/api/system/summary` as `version` and `python_version`).
+The UI and exported offline HTML reports use a local, self-contained favicon
+(`static/favicon.png` / `static/favicon.ico`; the report embeds it as a data URI).
 
 ## Install as systemd service (auto-start on boot)
 
@@ -63,7 +67,7 @@ All other files (`*.py`, `static/`, `scripts/*.sh`) are architecture independent
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/system/summary` | cpu_percent, cpu_cores, mem_*, load_avg, process_count, timestamp |
-| GET | `/api/processes` | `q`, `ppid`, `sort`=cpu/rss/mem/pid/none, `order`=desc/asc/none; includes disk I/O fields |
+| GET | `/api/processes` | `q`, `ppid`, `sort`=cpu/rss/private/mem/pid/none, `order`=desc/asc/none; includes disk I/O fields |
 | GET | `/api/processes/{pid}` | detail incl. uid, cwd, fd_count, io, children, subtree (null if unreadable) |
 | POST | `/api/recordings` | body: name, target_mode, target_value, interval_sec, duration_sec, stop_on_all_exited |
 | GET | `/api/recordings` | newest first |
@@ -79,11 +83,40 @@ All other files (`*.py`, `static/`, `scripts/*.sh`) are architecture independent
 Process rows also expose per-process disk I/O from `/proc/{pid}/io`:
 `io_read_bytes`, `io_write_bytes` (cumulative bytes) and `io_read_rate`,
 `io_write_rate` (bytes/s). Linux `/proc` does not expose per-process network
-byte counters, so `net_recv_rate`/`net_send_rate` are `null` and the UI shows
-`N/A`. RSS (`rss_mb`) is read from `/proc/{pid}/statm` resident pages, matching
+byte counters (`/proc/{pid}/net/dev` is only a per-network-namespace summary),
+so under the zero-dependency `/proc`-only constraint `net_recv_rate` and
+`net_send_rate` are always `null`; the web UI does not display a network I/O
+column (accurate per-process traffic would require eBPF/`ss` or third-party
+tooling, which the project excludes). RSS (`rss_mb`) is read from `/proc/{pid}/statm` resident pages, matching
 `top`'s `RES` column. `shared_mb` and `private_mb` (`rss_mb - shared_mb`) are
 also returned; `private_mb` matches the memory column of Kylin/UKUI system
 monitor (`glibtop` `resident - share`).
+
+`GET /api/processes/{pid}` returns `subtree` totals for the process and all
+descendants: `descendant_count`, `total_cpu_percent`, `total_rss_mb`,
+`total_private_mb` and `total_mem_percent`; tree view rows show the same
+aggregates as `树 ...` sub-text.
+
+The process detail panel keeps the latest 60 in-memory samples and draws three
+native canvas sparklines: CPU (%), physical memory RSS (MB) and private memory
+(MB).
+
+Recording samples store both RSS (`rss_mb`) and private memory (`private_mb`,
+`shared_mb`), as well as cumulative disk read/write bytes. The web playback
+panel and the exported offline HTML report render separate line charts for
+CPU, RSS memory, private memory, disk read I/O and disk write I/O (one line per
+PID; I/O curves show the cumulative delta in KB relative to the first sample of
+the recording). Older recordings created before `private_mb` existed show `N/A` / empty
+private-memory charts. Clicking a process name in any chart legend isolates
+that process (hides the other processes' lines); clicking the active legend
+again restores all processes. This works in both the offline HTML report and
+the web playback panel.
+
+All user-facing disk I/O values are displayed in KB: process list rates
+(`KB/s`), detail cumulative/rates (`KB`, `KB/s`), playback summary cards and
+charts, and offline report cards/charts/tables. API, SQLite, CSV and XLS field
+values remain raw bytes (`io_read_bytes`, `io_write_bytes`, `*_rate` in
+bytes/s) to keep the machine-readable contract unchanged.
 
 ## Tests
 

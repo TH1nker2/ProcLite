@@ -353,6 +353,8 @@ class Collector(object):
             descendants = 0
             total_cpu = raw["cpu_percent"]
             total_rss = raw["rss_mb"]
+            total_private = raw["private_mb"] if raw.get("private_mb") is not None else raw["rss_mb"]
+            total_mem = raw["mem_percent"]
             while queue:
                 cur = queue.pop(0)
                 if cur["pid"] in seen:
@@ -361,6 +363,8 @@ class Collector(object):
                 descendants += 1
                 total_cpu += cur["cpu_percent"]
                 total_rss += cur["rss_mb"]
+                total_private += cur["private_mb"] if cur.get("private_mb") is not None else cur["rss_mb"]
+                total_mem += cur["mem_percent"]
                 queue.extend(by_ppid.get(cur["pid"], []))
         children.sort(key=lambda c: c["pid"])
         proc["children"] = children
@@ -368,6 +372,8 @@ class Collector(object):
             "descendant_count": descendants,
             "total_cpu_percent": round(total_cpu, 2),
             "total_rss_mb": round(total_rss, 2),
+            "total_private_mb": round(total_private, 2),
+            "total_mem_percent": round(total_mem, 2),
         }
         proc["uid"] = read_uid(pid)
         proc["cwd"] = read_cwd(pid)

@@ -4,11 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ProcLite 进程监控</title>
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<link rel="shortcut icon" href="favicon.ico">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">ProcLite</div>
+  <div class="brand-block">
+    <div class="brand">ProcLite</div>
+    <div class="version" id="sysVersion" title="系统版本 / Python 版本">-</div>
+  </div>
   <div class="stats" id="sysStats">
     <div class="stat"><span class="k">CPU</span><span class="v" id="sCpu">-</span></div>
     <div class="stat"><span class="k">核心</span><span class="v" id="sCores">-</span></div>
@@ -42,7 +47,6 @@
       <button id="clearSel">清空勾选</button>
       <button id="recordSel" class="primary">录制所选进程</button>
     </div>
-    <div class="muted small note-line">内存口径：物理内存为 RSS（与 top RES 一致）；私有内存 = RSS - 共享内存（与麒麟系统监视器/任务管理器一致）</div>
     <div class="layout">
       <div class="tablewrap">
         <table id="procTable">
@@ -56,8 +60,7 @@
             <col style="width:120px">
             <col style="width:120px">
             <col style="width:112px">
-            <col style="width:196px">
-            <col style="width:92px">
+            <col style="width:240px">
             <col style="width:48px">
             <col>
           </colgroup>
@@ -69,10 +72,9 @@
             <th>状态</th>
             <th data-sort="cpu" class="num sortable" title="单核满载 = 100%">CPU (%)</th>
             <th data-sort="rss" class="num sortable" title="常驻物理内存 RSS（Resident Set Size），与 top 的 RES 一致">物理内存 (MB)</th>
-            <th class="num" title="私有常驻内存 = RSS - 共享内存，与麒麟系统监视器（任务管理器）内存口径一致">私有内存 (MB)</th>
+            <th data-sort="private" class="num sortable" title="私有常驻内存 = RSS - 共享内存，与任务管理器口径一致">私有内存 (MB)</th>
             <th data-sort="mem" class="num sortable">内存占比 (%)</th>
-            <th class="num" title="磁盘读写速率（来自 /proc/&lt;pid&gt;/io，无权限显示 N/A）">磁盘 I/O</th>
-            <th class="num" title="Linux /proc 不提供按进程网络流量统计，无权限或不可用显示 N/A">网络 I/O</th>
+            <th class="num" title="磁盘读写速率（KB/s，来自 /proc/&lt;pid&gt;/io，无权限显示 N/A）">磁盘 I/O (KB/s)</th>
             <th class="num">线程</th>
             <th>启动命令</th>
           </tr></thead>
@@ -94,11 +96,12 @@
           <div id="dSubtreeSummary" class="subtree-bar"></div>
           <ul id="dChildren" class="child-list"></ul>
         </div>
-        <p class="muted small">CPU (%) 采用 top 口径：单核满载 = 100%；物理内存为 RSS（top RES 口径），私有内存 = RSS - 共享内存（麒麟任务管理器口径）</p>
         <h4>CPU (%) 最近 60 点</h4>
         <canvas id="dCpu" class="mini"></canvas>
         <h4>物理内存 (MB) 最近 60 点</h4>
         <canvas id="dRss" class="mini"></canvas>
+        <h4>私有内存 (MB) 最近 60 点</h4>
+        <canvas id="dPrivate" class="mini"></canvas>
         <button id="dRecord" class="primary block">录制该进程</button>
       </aside>
     </div>
@@ -139,9 +142,19 @@
       <h4>CPU (%) 随时间变化</h4>
       <canvas id="pbCpu" class="big"></canvas>
       <div id="pbCpuLegend" class="legend"></div>
-      <h4>物理内存 (MB) 随时间变化</h4>
+      <h4>物理内存 RSS (MB) 随时间变化（top 口径）</h4>
       <canvas id="pbRss" class="big"></canvas>
       <div id="pbRssLegend" class="legend"></div>
+      <h4>私有内存 (MB) 随时间变化（任务管理器口径）</h4>
+      <canvas id="pbPrivate" class="big"></canvas>
+      <div id="pbPrivateLegend" class="legend"></div>
+      <p class="muted small">磁盘 I/O 为录制期间累计读写量（KB，相对首轮采样的增量），读写分开统计；旧版本录制或无权读取 /proc/&lt;pid&gt;/io 时可能无曲线数据。</p>
+      <h4>磁盘读 I/O (KB) 随时间变化</h4>
+      <canvas id="pbIoRead" class="big"></canvas>
+      <div id="pbIoReadLegend" class="legend"></div>
+      <h4>磁盘写 I/O (KB) 随时间变化</h4>
+      <canvas id="pbIoWrite" class="big"></canvas>
+      <div id="pbIoWriteLegend" class="legend"></div>
     </div>
   </section>
 </main>

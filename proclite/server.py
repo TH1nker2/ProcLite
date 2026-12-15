@@ -5,6 +5,7 @@ import argparse
 import json
 import mimetypes
 import os
+import platform
 import re
 import signal
 import sys
@@ -21,7 +22,8 @@ STATIC_DIR = os.path.realpath(os.path.join(BASE_DIR, "static"))
 DB_PATH = os.path.join(BASE_DIR, "data", "proclite.db")
 MAX_BODY = 64 * 1024
 
-SORT_KEYS = {"cpu": "cpu_percent", "rss": "rss_mb", "mem": "mem_percent", "pid": "pid"}
+SORT_KEYS = {"cpu": "cpu_percent", "rss": "rss_mb", "private": "private_mb",
+             "mem": "mem_percent", "pid": "pid"}
 LIST_FIELDS = ("pid", "ppid", "name", "state", "cpu_percent", "rss_mb", "shared_mb",
                "private_mb", "mem_percent", "threads", "cmdline", "io_read_bytes", "io_write_bytes",
                "io_read_rate", "io_write_rate", "net_recv_rate", "net_send_rate")
@@ -43,7 +45,7 @@ def filter_processes(processes, q=None, sort="cpu", order="desc", ppid=None):
     do_sort = sort not in (None, "", "none") and order not in (None, "", "none")
     if do_sort:
         if sort not in SORT_KEYS:
-            raise ApiError(400, "sort must be one of: cpu, rss, mem, pid, none")
+            raise ApiError(400, "sort must be one of: cpu, rss, private, mem, pid, none")
         if order not in ("asc", "desc"):
             raise ApiError(400, "order must be asc, desc, or none")
     ppid_val = None
@@ -162,6 +164,9 @@ class Handler(BaseHTTPRequestHandler):
             summary = app.collector.get_summary()
             if summary is None:
                 raise ApiError(503, "collector not ready")
+            summary = dict(summary)
+            summary["version"] = __version__
+            summary["python_version"] = platform.python_version()
             return self._json(200, summary)
 
         if path == "/api/processes":

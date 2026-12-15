@@ -4,6 +4,20 @@ All notable changes follow [Semantic Versioning](https://semver.org/).
 
 ## [0.5.3] - 2026-12-15
 
+### Added
+- Topbar brand block now shows the ProcLite version and Python runtime version (`/api/system/summary` adds `version` and `python_version`).
+- Added an offline local browser favicon (`static/favicon.png` and `static/favicon.ico`), also embedded as a data URI in exported offline HTML reports.
+- Recording playback and offline HTML report now render separate line charts for disk read I/O and disk write I/O (cumulative delta in KB relative to the first sample, one series per PID).
+- Recording samples now store `shared_mb` / `private_mb` (SQLite migration adds the columns automatically); playback and offline HTML report add a separate private-memory chart, and summary/cards/stats include private-memory and read/write I/O totals.
+
+### Changed
+- Removed the network I/O column, detail field and explanatory text from the web UI, and removed the extra memory-caliber note line from the process list/detail panel. The API keeps `net_recv_rate`/`net_send_rate` as `null` placeholders because `/proc` has no per-process network byte counters.
+- The "私有内存 (MB)" column is now sortable (desc/asc/none) like CPU and RSS via `GET /api/processes?sort=private`.
+- Tree view and process detail subtree summary now also aggregate private memory (`total_private_mb` / `树` row sub-text) and memory percent (`total_mem_percent` / `树` row sub-text), matching CPU and RSS.
+- Process detail panel now keeps and renders a "私有内存 (MB) 最近 60 点" sparkline alongside CPU and physical memory.
+- Offline HTML report and web playback legends are now clickable: clicking a process isolates it and hides other processes' lines across all charts; clicking the active legend again restores all processes.
+- All user-facing process disk I/O values now use KB units globally: list rates in `KB/s`, detail cumulative/rates in `KB`/`KB/s`, playback cards and charts in `KB`, offline report cards/charts/stats/detail in `KB`. API/DB/CSV/XLS raw byte fields remain unchanged.
+
 ### Fixed
 - Process name column no longer clips long names: widened the column, added full-name tooltip and allowed wrapping.
 - Kylin V10 desktop memory mismatch: Kylin/UKUI system monitor displays private resident memory (`resident - share`), not full RSS. Added `shared_mb` / `private_mb` (`rss_mb - shared_mb`) to the collector/API/detail panel and a "私有内存 (MB)" column matching Kylin's task manager, while keeping `rss_mb` aligned with `top` RES.

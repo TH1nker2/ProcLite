@@ -95,6 +95,8 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(d["subtree"]["descendant_count"], 2)
         self.assertEqual(d["subtree"]["total_cpu_percent"], 7.0)
         self.assertEqual(d["subtree"]["total_rss_mb"], 30.0)
+        self.assertEqual(d["subtree"]["total_private_mb"], 24.0)
+        self.assertEqual(d["subtree"]["total_mem_percent"], 1.5)
 
     def test_unreadable_helpers_return_none(self):
         missing = 2 ** 30
@@ -277,6 +279,19 @@ class RecorderTests(unittest.TestCase):
         finally:
             again.shutdown()
 
+    def test_samples_store_private_memory(self):
+        t = self.rec.create_task({"target_mode": "pids", "target_value": [10],
+                                  "interval_sec": 1, "duration_sec": 2})
+        done = self.wait_done(t["id"])
+        samples = self.rec.get_samples(t["id"])
+        self.assertTrue(samples)
+        self.assertTrue(all(s["private_mb"] is not None and s["shared_mb"] is not None
+                            for s in samples))
+        summary = recorder.build_summary(done, samples)
+        p = summary["processes"][0]
+        self.assertEqual(p["avg_private_mb"], 8.0)
+        self.assertEqual(p["peak_private_mb"], 8.0)
+
 
 def sample_task():
     task = {"id": 7, "name": "demo <&> 测试", "target_mode": "pids", "target_value": "[1,2]",
@@ -284,13 +299,16 @@ def sample_task():
             "status": "COMPLETED", "sample_count": 2, "created_at": "x"}
     samples = [
         {"ts": 1700000000.0, "pid": 1, "name": "a</script>", "state": "S", "cpu_percent": 1.5,
-         "rss_mb": 10.0, "mem_percent": 0.1, "threads": 1, "io_read_bytes": None,
+         "rss_mb": 10.0, "shared_mb": 4.0, "private_mb": 6.0, "mem_percent": 0.1,
+         "threads": 1, "io_read_bytes": None,
          "io_write_bytes": None},
         {"ts": 1700000001.0, "pid": 1, "name": "a</script>", "state": "R", "cpu_percent": 3.0,
-         "rss_mb": 12.0, "mem_percent": 0.1, "threads": 1, "io_read_bytes": 5,
+         "rss_mb": 12.0, "shared_mb": 4.5, "private_mb": 7.5, "mem_percent": 0.1,
+         "threads": 1, "io_read_bytes": 5,
          "io_write_bytes": 6},
         {"ts": 1700000001.0, "pid": 2, "name": "", "state": "EXITED", "cpu_percent": 0.0,
-         "rss_mb": 0.0, "mem_percent": 0.0, "threads": 0, "io_read_bytes": None,
+         "rss_mb": 0.0, "shared_mb": 0.0, "private_mb": 0.0, "mem_percent": 0.0,
+         "threads": 0, "io_read_bytes": None,
          "io_write_bytes": None},
     ]
     return task, samples
@@ -324,6 +342,15 @@ class ExporterTests(unittest.TestCase):
         self.assertNotIn("a</script>", html)
         self.assertIn("PLChart", html)
         self.assertIn("demo &lt;&amp;&gt;", html)
+        self.assertIn('id="private"', html)
+        self.assertIn('id="ioRead"', html)
+        self.assertIn('id="ioWrite"', html)
+        self.assertIn("磁盘读 I/O (KB)", html)
+        self.assertIn("磁盘写 I/O (KB)", html)
+        self.assertNotIn("磁盘读 I/O (MB)", html)
+        self.assertIn("点击图表下方图例中的进程名", html)
+        self.assertIn("onPick", html)
+        self.assertIn("data:image/png;base64,", html)
         # Regression: fmtSt and fmtTs must both be complete function declarations,
         # otherwise the report script fails to parse and nothing renders.
         self.assertRegex(html, r"function fmtSt\(s\)\{return ST\[s\]\|\|s\|\|\"-\";\}")
@@ -382,6 +409,11 @@ class ServerTests(unittest.TestCase):
         self.assertIn(b"ProcLite", body)
         for name in ("/app.js", "/style.css", "/chart.js"):
             self.assertEqual(self.req("GET", name)[0], 200)
+        for name in ("/favicon.png", "/favicon.ico"):
+            status, headers, body = self.req("GET", name)
+            self.assertEqual(status, 200)
+            self.assertTrue(body)
+        self.assertIn(b"favicon.png", self.req("GET", "/")[2])
         self.assertIn(self.req("GET", "/..%2fserver.py")[0], (403, 404))
         self.assertIn(self.req("GET", "/%2e%2e/%2e%2e/etc/passwd")[0], (403, 404))
         self.assertEqual(self.req("GET", "/missing.txt")[0], 404)
@@ -391,6 +423,8 @@ class ServerTests(unittest.TestCase):
         status, s = self.jreq("GET", "/api/system/summary")
         self.assertEqual(status, 200)
         self.assertIn("load_avg", s)
+        self.assertEqual(s["version"], server.__version__)
+        self.assertRegex(s["python_version"], r"^\d+\.\d+")
         status, data = self.jreq("GET", "/api/processes?sort=pid&order=asc")
         self.assertEqual(status, 200)
         pids = [p["pid"] for p in data["processes"]]
@@ -405,6 +439,8 @@ class ServerTests(unittest.TestCase):
         self.assertIn("fd_count", d)
         self.assertIsInstance(d["children"], list)
         self.assertIn("descendant_count", d["subtree"])
+        self.assertIn("total_private_mb", d["subtree"])
+        self.assertIn("total_mem_percent", d["subtree"])
         status, data = self.jreq("GET", "/api/processes?ppid=%d" % os.getppid())
         self.assertEqual(status, 200)
         self.assertTrue(any(p["pid"] == os.getpid() for p in data["processes"]))
@@ -460,6 +496,13 @@ class ServerTests(unittest.TestCase):
         self.assertEqual([p["pid"] for p in out], [3])
         out = server.filter_processes(procs, sort="none", order="none")
         self.assertEqual([p["pid"] for p in out], [5, 3, 9])
+        procs[0]["private_mb"] = 30.0
+        procs[1]["private_mb"] = 10.0
+        procs[2]["private_mb"] = 20.0
+        out = server.filter_processes(procs, sort="private", order="desc")
+        self.assertEqual([p["pid"] for p in out], [5, 9, 3])
+        out = server.filter_processes(procs, sort="private", order="asc")
+        self.assertEqual([p["pid"] for p in out], [3, 9, 5])
 
 
 if __name__ == "__main__":

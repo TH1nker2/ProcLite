@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS recording_samples (
     state           TEXT NOT NULL,
     cpu_percent     REAL NOT NULL,
     rss_mb          REAL NOT NULL,
+    shared_mb       REAL,
+    private_mb      REAL,
     mem_percent     REAL NOT NULL,
     threads         INTEGER NOT NULL DEFAULT 0,
     io_read_bytes   INTEGER,
@@ -57,8 +59,8 @@ CREATE INDEX IF NOT EXISTS idx_samples_task_ts ON recording_samples(task_id, ts)
 
 TASK_COLUMNS = ("id", "name", "target_mode", "target_value", "interval_sec", "duration_sec",
                 "t0_ts", "t1_ts", "status", "sample_count", "stop_on_all_exited", "created_at")
-SAMPLE_COLUMNS = ("ts", "pid", "name", "state", "cpu_percent", "rss_mb", "mem_percent",
-                  "threads", "io_read_bytes", "io_write_bytes")
+SAMPLE_COLUMNS = ("ts", "pid", "name", "state", "cpu_percent", "rss_mb", "shared_mb",
+                  "private_mb", "mem_percent", "threads", "io_read_bytes", "io_write_bytes")
 
 
 class RecorderError(Exception):
@@ -199,6 +201,12 @@ class Recorder(object):
             if "stop_on_all_exited" not in cols:
                 self._conn.execute(
                     "ALTER TABLE recording_tasks ADD COLUMN stop_on_all_exited INTEGER NOT NULL DEFAULT 0")
+            sample_cols = {r["name"] for r in self._conn.execute(
+                "PRAGMA table_info(recording_samples)")}
+            for col in ("shared_mb", "private_mb"):
+                if col not in sample_cols:
+                    self._conn.execute(
+                        "ALTER TABLE recording_samples ADD COLUMN %s REAL" % col)
             self._conn.execute(
                 "UPDATE recording_tasks SET status=?, "
                 "t1_ts=COALESCE(t1_ts, (SELECT MAX(ts) FROM recording_samples s "
@@ -228,8 +236,8 @@ class Recorder(object):
     def get_samples(self, task_id):
         with self._db_lock:
             rows = self._conn.execute(
-                "SELECT ts, pid, name, state, cpu_percent, rss_mb, mem_percent, threads, "
-                "io_read_bytes, io_write_bytes FROM recording_samples "
+                "SELECT ts, pid, name, state, cpu_percent, rss_mb, shared_mb, private_mb, "
+                "mem_percent, threads, io_read_bytes, io_write_bytes FROM recording_samples "
                 "WHERE task_id=? ORDER BY ts, pid", (task_id,)).fetchall()
         return [{k: r[k] for k in SAMPLE_COLUMNS} for r in rows]
 
@@ -326,12 +334,14 @@ class Recorder(object):
         for pid, proc in chosen:
             if proc is None:
                 name = task.tracked.get(pid, "")
-                rows.append((task.id, ts, pid, name, "EXITED", 0.0, 0.0, 0.0, 0, None, None))
+                rows.append((task.id, ts, pid, name, "EXITED", 0.0, 0.0, 0.0, 0.0, 0.0,
+                             0, None, None))
                 continue
             task.tracked[pid] = proc["name"]
             read_bytes, write_bytes = collector_mod.read_io(pid)
             rows.append((task.id, ts, pid, proc["name"], proc["state"], proc["cpu_percent"],
-                         proc["rss_mb"], proc["mem_percent"], proc["threads"],
+                         proc["rss_mb"], proc.get("shared_mb", 0.0),
+                         proc.get("private_mb", 0.0), proc["mem_percent"], proc["threads"],
                          read_bytes, write_bytes))
         if task.mode == "pids":
             for pid in task.target:
@@ -344,8 +354,8 @@ class Recorder(object):
             if rows:
                 self._conn.executemany(
                     "INSERT INTO recording_samples (task_id, ts, pid, name, state, cpu_percent, "
-                    "rss_mb, mem_percent, threads, io_read_bytes, io_write_bytes) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+                    "rss_mb, shared_mb, private_mb, mem_percent, threads, io_read_bytes, "
+                    "io_write_bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
             task.sample_count += 1
             self._conn.execute("UPDATE recording_tasks SET sample_count=? WHERE id=?",
                                (task.sample_count, task.id))
@@ -402,7 +412,10 @@ def build_summary(task, samples):
     for s in samples:
         entry = stats.setdefault(s["pid"], {"pid": s["pid"], "name": s["name"], "n": 0,
                                             "cpu_sum": 0.0, "cpu_peak": 0.0,
-                                            "rss_sum": 0.0, "rss_peak": 0.0, "points": 0})
+                                            "rss_sum": 0.0, "rss_peak": 0.0, "points": 0,
+                                            "priv_sum": 0.0, "priv_peak": 0.0, "priv_n": 0,
+                                            "rd_first": None, "rd_last": None,
+                                            "wr_first": None, "wr_last": None})
         entry["points"] += 1
         if s["state"] == "EXITED":
             continue
@@ -413,6 +426,21 @@ def build_summary(task, samples):
         entry["rss_sum"] += s["rss_mb"]
         entry["cpu_peak"] = max(entry["cpu_peak"], s["cpu_percent"])
         entry["rss_peak"] = max(entry["rss_peak"], s["rss_mb"])
+        priv = s.get("private_mb")
+        if priv is not None:
+            entry["priv_sum"] += priv
+            entry["priv_n"] += 1
+            entry["priv_peak"] = max(entry["priv_peak"], priv)
+        rd = s.get("io_read_bytes")
+        if rd is not None:
+            if entry["rd_first"] is None:
+                entry["rd_first"] = rd
+            entry["rd_last"] = rd
+        wr = s.get("io_write_bytes")
+        if wr is not None:
+            if entry["wr_first"] is None:
+                entry["wr_first"] = wr
+            entry["wr_last"] = wr
     processes = []
     for pid in sorted(stats):
         e = stats[pid]
@@ -425,6 +453,12 @@ def build_summary(task, samples):
             "peak_cpu_percent": round(e["cpu_peak"], 2),
             "avg_rss_mb": round(e["rss_sum"] / n, 2) if n else 0.0,
             "peak_rss_mb": round(e["rss_peak"], 2),
+            "avg_private_mb": round(e["priv_sum"] / e["priv_n"], 2) if e["priv_n"] else None,
+            "peak_private_mb": round(e["priv_peak"], 2) if e["priv_n"] else None,
+            "io_read_total_bytes": (max(0, e["rd_last"] - e["rd_first"])
+                                    if e["rd_first"] is not None else None),
+            "io_write_total_bytes": (max(0, e["wr_last"] - e["wr_first"])
+                                     if e["wr_first"] is not None else None),
         })
     t1 = task["t1_ts"]
     end = t1 if t1 is not None else time.time()
